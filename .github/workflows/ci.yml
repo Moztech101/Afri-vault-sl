@@ -1,0 +1,160 @@
+name: AgriVault CI/CD
+
+on:
+  push:
+    branches: [main, staging]
+  pull_request:
+    branches: [main]
+
+env:
+  NODE_VERSION: '20'
+
+jobs:
+  # ─── API Tests ─────────────────────────────────────
+  test-api:
+    name: Test API
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgis/postgis:15-3.4
+        env:
+          POSTGRES_USER: agrivault
+          POSTGRES_PASSWORD: test
+          POSTGRES_DB: agrivault_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+      redis:
+        image: redis:7-alpine
+        ports:
+          - 6379:6379
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Run API tests
+        run: cd apps/api && npm run test
+        env:
+          NODE_ENV: test
+          DATABASE_URL: postgresql://agrivault:test@localhost:5432/agrivault_test
+          REDIS_HOST: localhost
+          REDIS_PORT: 6379
+          JWT_SECRET: test-secret
+
+      - name: Run API e2e tests
+        run: cd apps/api && npm run test:e2e
+        env:
+          NODE_ENV: test
+          DATABASE_URL: postgresql://agrivault:test@localhost:5432/agrivault_test
+          REDIS_HOST: localhost
+          REDIS_PORT: 6379
+          JWT_SECRET: test-secret
+
+  # ─── Build API Docker Image ────────────────────────
+  build-api:
+    name: Build API Image
+    needs: test-api
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Login to GitHub Container Registry
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push API image
+        uses: docker/build-push-action@v5
+        with:
+          context: ./apps/api
+          push: true
+          tags: |
+            ghcr.io/${{ github.repository }}/api:${{ github.sha }}
+            ghcr.io/${{ github.repository }}/api:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  # ─── Deploy API (Railway example) ──────────────────
+  deploy-api:
+    name: Deploy API to Production
+    needs: build-api
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Deploy to Railway
+        run: |
+          echo "Add Railway/Render/Fly.io deploy step here"
+          echo "Example: railway up --service agrivault-api"
+        env:
+          RAILWAY_TOKEN: ${{ secrets.RAILWAY_TOKEN }}
+
+  # ─── Neon Database Branch for PRs ──────────────────
+  neon-branch:
+    name: Create Neon Preview Branch
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Create Neon branch
+        uses: neondatabase/create-branch-action@v5
+        with:
+          project_id: ${{ secrets.NEON_PROJECT_ID }}
+          branch_name: preview-pr-${{ github.event.number }}
+          api_key: ${{ secrets.NEON_API_KEY }}
+
+      - name: Comment PR with connection string
+        uses: thollander/actions-comment-pull-request@v2
+        with:
+          message: |
+            🚀 Preview database branch created!
+            Branch: `preview-pr-${{ github.event.number }}`
+            Use this branch for testing your PR changes.
+
+  # ─── Deploy Portal to Cloudflare ───────────────────
+  deploy-portal:
+    name: Deploy Portal
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: cd apps/portal && npm ci
+
+      - name: Deploy to Cloudflare
+        run: cd apps/portal && npm run deploy
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
