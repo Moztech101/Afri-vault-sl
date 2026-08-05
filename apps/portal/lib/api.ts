@@ -17,3 +17,45 @@ export async function fetchIntake() {
   if (!res.ok) return [];
   return res.json();
 }
+
+export async function fetchMarketplaceListings() {
+  const res = await fetch(`${API_URL}/marketplace/listings`, { cache: 'no-store' });
+  if (!res.ok) return [];
+  return res.json();
+}
+
+export async function fetchAdminStats() {
+  const res = await fetch(`${API_URL}/admin/dashboard`, { cache: 'no-store' });
+  if (!res.ok) return null;
+  return res.json();
+}
+
+export async function calculateGrade(data: any) {
+  const res = await fetch(`${API_URL}/intake/grade`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  });
+  if (!res.ok) return null;
+  return res.json();
+}
+
+export async function registerFarmer(data: any) {
+  const res = await fetch(`${API_URL}/farmers`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  });
+  if (!res.ok) return null;
+  return res.json();
+}
+
+export async function submitInquiry(data: any) {
+  const res = await fetch(`${API_URL}/marketplace/inquiry`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(data),
+  });
+  if (!res.ok) return null;
+  return res.json();
+}
