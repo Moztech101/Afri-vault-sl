@@ -1,51 +1,40 @@
-import {
-  Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn,
-  ManyToOne, JoinColumn
-} from 'typeorm';
-import { District } from '../../common/entities/district.entity';
+import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn } from 'typeorm';
 
 @Entity('warehouses')
 export class Warehouse {
   @PrimaryGeneratedColumn('uuid')
-  warehouse_id: string;
+  id: string;
 
-  @Column({ type: 'varchar', length: 32, unique: true })
-  facility_code: string;
+  @Column()
+  warehouse_code: string;
 
-  @Column({ type: 'varchar', length: 128 })
-  facility_name: string;
+  @Column()
+  warehouse_name: string;
 
-  @Column({ type: 'smallint' })
-  district_id: number;
+  @Column()
+  district: string;
 
-  @Column({ type: 'decimal', precision: 10, scale: 6, nullable: true })
-  latitude: number;
+  @Column()
+  chiefdom: string;
 
-  @Column({ type: 'decimal', precision: 10, scale: 6, nullable: true })
-  longitude: number;
+  @Column()
+  village: string;
 
-  @Column({ type: 'text', nullable: true })
-  address_text: string;
+  @Column({ type: 'numeric', precision: 10, scale: 2 })
+  capacity_kg: number;
 
-  @Column({ type: 'decimal', precision: 10, scale: 2, default: 0 })
-  capacity_tons: number;
-
-  @Column({ type: 'decimal', precision: 12, scale: 2, default: 0 })
+  @Column({ type: 'numeric', precision: 10, scale: 2, default: 0 })
   current_occupancy_kg: number;
 
-  @Column({ type: 'varchar', length: 16, default: 'active' })
-  status: string;
+  @Column({ type: 'text', nullable: true })
+  gps_coordinates: string;
 
-  @Column({ type: 'jsonb', default: {} })
-  metadata: Record<string, any>;
+  @Column({ default: true })
+  is_active: boolean;
 
-  @CreateDateColumn({ type: 'timestamptz' })
+  @CreateDateColumn()
   created_at: Date;
 
-  @UpdateDateColumn({ type: 'timestamptz' })
+  @UpdateDateColumn()
   updated_at: Date;
-
-  @ManyToOne(() => District)
-  @JoinColumn({ name: 'district_id' })
-  district: District;
 }

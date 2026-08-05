@@ -1,95 +1,39 @@
-import { IsUUID, IsString, IsNumber, IsOptional, IsArray, ValidateNested, Min, Max } from 'class-validator';
-import { Type } from 'class-transformer';
 import { ApiProperty } from '@nestjs/swagger';
 
-class QualityMetricsDto {
-  @ApiProperty({ example: 13.5 })
-  @IsNumber()
-  @Min(0) @Max(100)
-  moisture_pct: number;
-
-  @ApiProperty({ example: 4.0 })
-  @IsNumber()
-  @Min(0) @Max(100)
-  broken_grains_pct: number = 0;
-
-  @ApiProperty({ example: 0.3 })
-  @IsNumber()
-  @Min(0) @Max(100)
-  foreign_matter_pct: number = 0;
-}
-
 export class CreateIntakeDto {
-  @ApiProperty()
-  @IsUUID()
+  @ApiProperty({ example: 'RCP-2026-000001', description: 'Receipt number' })
+  receipt_number: string;
+
+  @ApiProperty({ example: '550e8400-e29b-41d4-a716-446655440000', description: 'Farmer UUID' })
   farmer_id: string;
 
-  @ApiProperty()
-  @IsUUID()
+  @ApiProperty({ example: '550e8400-e29b-41d4-a716-446655440001', description: 'Warehouse UUID' })
   warehouse_id: string;
 
-  @ApiProperty()
-  @IsNumber()
-  crop_type_id: number;
-
-  @ApiProperty()
-  @IsString()
+  @ApiProperty({ example: 'RICE', description: 'Crop type code' })
   crop_type_code: string;
 
-  @ApiProperty()
-  @ValidateNested()
-  @Type(() => QualityMetricsDto)
-  quality: QualityMetricsDto;
+  @ApiProperty({ example: 1500.00, description: 'Gross weight in kg' })
+  gross_weight_kg: number;
 
-  @ApiProperty()
-  @IsNumber() @Min(1)
-  num_bags: number;
+  @ApiProperty({ example: 1480.50, description: 'Net weight in kg' })
+  net_weight_kg: number;
 
-  @ApiProperty()
-  @IsNumber() @Min(1)
-  weight_per_bag_kg: number;
+  @ApiProperty({ example: 3701.25, description: 'Gross value' })
+  gross_value: number;
 
-  @ApiProperty({ required: false })
-  @IsOptional() @IsString()
-  packaging_condition?: string;
+  @ApiProperty({ example: 1850.62, description: 'Advance amount paid' })
+  advance_amount: number;
 
-  @ApiProperty({ required: false })
-  @IsOptional() @IsString()
-  visible_defects?: string;
+  @ApiProperty({ example: 1850.63, description: 'Balance remaining' })
+  balance_amount: number;
 
-  @ApiProperty({ required: false })
-  @IsOptional() @IsArray() @IsString({ each: true })
-  photo_urls?: string[];
+  @ApiProperty({ example: 'Grade A', description: 'Quality grade' })
+  grade_name: string;
 
-  @ApiProperty({ required: false })
-  @IsOptional() @IsNumber()
-  gps_latitude?: number;
+  @ApiProperty({ example: 'STORED', description: 'Status' })
+  status: string;
 
-  @ApiProperty({ required: false })
-  @IsOptional() @IsNumber()
-  gps_longitude?: number;
-
-  @ApiProperty({ required: false })
-  @IsOptional() @IsNumber()
-  market_price_per_kg: number;
-
-  @ApiProperty({ required: false, default: 65 })
-  @IsOptional() @IsNumber() @Min(0) @Max(100)
-  advance_rate_pct?: number;
-
-  @ApiProperty({ required: false, default: 0 })
-  @IsOptional() @IsNumber() @Min(0)
-  prior_input_costs?: number;
-
-  @ApiProperty({ required: false, default: 0 })
-  @IsOptional() @IsNumber() @Min(0)
-  outstanding_fees?: number;
-
-  @ApiProperty({ required: false })
-  @IsOptional()
-  quality_metadata?: Record<string, any>;
-
-  @ApiProperty({ required: false })
-  @IsOptional() @IsNumber()
-  geofence_verified?: boolean;
+  @ApiProperty({ example: '550e8400-e29b-41d4-a716-446655440002', description: 'Agent UUID' })
+  agent_id: string;
 }

@@ -1,0 +1,230 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <title>AgriVault SL - API Test</title>
+  <style>
+    body { font-family: Arial, sans-serif; max-width: 800px; margin: 0 auto; padding: 20px; background: #f5f5f5; }
+    h1 { color: #2e7d32; }
+    h2 { color: #388e3c; border-bottom: 2px solid #4caf50; padding-bottom: 5px; }
+    .card { background: white; padding: 20px; margin: 15px 0; border-radius: 8px; box-shadow: 0 2px 4px rgba(0,0,0,0.1); }
+    input, textarea, select { width: 100%; padding: 10px; margin: 5px 0; border: 1px solid #ddd; border-radius: 4px; box-sizing: border-box; }
+    button { background: #4caf50; color: white; padding: 12px 24px; border: none; border-radius: 4px; cursor: pointer; font-size: 16px; }
+    button:hover { background: #45a049; }
+    .result { background: #e8f5e9; padding: 15px; margin-top: 10px; border-radius: 4px; white-space: pre-wrap; font-family: monospace; font-size: 13px; }
+    .error { background: #ffebee; color: #c62828; }
+    label { font-weight: bold; color: #555; }
+    .api-url { color: #666; font-size: 12px; margin-bottom: 10px; }
+  </style>
+</head>
+<body>
+  <h1>🌾 AgriVault SL - API Test Page</h1>
+  <p>Test your API without Swagger. Make sure your API is running on <code>http://localhost:3001</code></p>
+
+  <div class="card">
+    <h2>👨‍🌾 Create Farmer</h2>
+    <div class="api-url">POST http://localhost:3001/farmers</div>
+    <label>First Name</label>
+    <input type="text" id="farmer_first_name" value="Moses">
+
+    <label>Last Name</label>
+    <input type="text" id="farmer_last_name" value="Turay">
+
+    <label>National ID</label>
+    <input type="text" id="farmer_national_id" value="SL123456789">
+
+    <label>Phone Number</label>
+    <input type="text" id="farmer_phone" value="+23277123456">
+
+    <label>District</label>
+    <input type="text" id="farmer_district" value="Western Area">
+
+    <label>Chiefdom</label>
+    <input type="text" id="farmer_chiefdom" value="Freetown">
+
+    <label>Village</label>
+    <input type="text" id="farmer_village" value="Lumley">
+
+    <button onclick="createFarmer()">Create Farmer</button>
+    <div id="farmer_result" class="result" style="display:none"></div>
+  </div>
+
+  <div class="card">
+    <h2>📋 View All Farmers</h2>
+    <div class="api-url">GET http://localhost:3001/farmers</div>
+    <button onclick="getFarmers()">Get All Farmers</button>
+    <div id="farmers_list" class="result" style="display:none"></div>
+  </div>
+
+  <div class="card">
+    <h2>🏭 View All Warehouses</h2>
+    <div class="api-url">GET http://localhost:3001/warehouses</div>
+    <button onclick="getWarehouses()">Get All Warehouses</button>
+    <div id="warehouses_list" class="result" style="display:none"></div>
+  </div>
+
+  <div class="card">
+    <h2>📦 Create Intake Receipt</h2>
+    <div class="api-url">POST http://localhost:3001/intake</div>
+    <label>Receipt Number</label>
+    <input type="text" id="intake_receipt" value="RCP-2026-000001">
+
+    <label>Farmer ID (UUID)</label>
+    <input type="text" id="intake_farmer_id" value="">
+
+    <label>Warehouse ID (UUID)</label>
+    <input type="text" id="intake_warehouse_id" value="">
+
+    <label>Crop Type</label>
+    <select id="intake_crop">
+      <option value="RICE">Rice</option>
+      <option value="CASSAVA">Cassava</option>
+      <option value="MAIZE">Maize</option>
+      <option value="GROUNDNUT">Groundnut</option>
+      <option value="PALM">Palm Oil</option>
+      <option value="COFFEE">Coffee</option>
+    </select>
+
+    <label>Gross Weight (kg)</label>
+    <input type="number" id="intake_gross" value="1500">
+
+    <label>Net Weight (kg)</label>
+    <input type="number" id="intake_net" value="1480">
+
+    <label>Gross Value</label>
+    <input type="number" id="intake_value" value="3700">
+
+    <label>Advance Amount</label>
+    <input type="number" id="intake_advance" value="1850">
+
+    <label>Balance Amount</label>
+    <input type="number" id="intake_balance" value="1850">
+
+    <label>Grade</label>
+    <select id="intake_grade">
+      <option value="Grade A">Grade A</option>
+      <option value="Grade B">Grade B</option>
+      <option value="Grade C">Grade C</option>
+      <option value="REJECTED">Rejected</option>
+    </select>
+
+    <label>Status</label>
+    <select id="intake_status">
+      <option value="STORED">Stored</option>
+      <option value="SOLD">Sold</option>
+      <option value="WITHDRAWN">Withdrawn</option>
+    </select>
+
+    <label>Agent ID (UUID)</label>
+    <input type="text" id="intake_agent_id" value="">
+
+    <button onclick="createIntake()">Create Receipt</button>
+    <div id="intake_result" class="result" style="display:none"></div>
+  </div>
+
+  <div class="card">
+    <h2>📄 View All Intake Receipts</h2>
+    <div class="api-url">GET http://localhost:3001/intake</div>
+    <button onclick="getIntakes()">Get All Receipts</button>
+    <div id="intakes_list" class="result" style="display:none"></div>
+  </div>
+
+  <script>
+    const API_URL = 'http://localhost:3001';
+
+    async function createFarmer() {
+      const data = {
+        first_name: document.getElementById('farmer_first_name').value,
+        last_name: document.getElementById('farmer_last_name').value,
+        national_id: document.getElementById('farmer_national_id').value,
+        phone_number: document.getElementById('farmer_phone').value,
+        district: document.getElementById('farmer_district').value,
+        chiefdom: document.getElementById('farmer_chiefdom').value,
+        village: document.getElementById('farmer_village').value,
+      };
+
+      try {
+        const res = await fetch(`${API_URL}/farmers`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(data)
+        });
+        const json = await res.json();
+        showResult('farmer_result', JSON.stringify(json, null, 2), res.ok);
+
+        // Auto-fill farmer ID for intake if created
+        if (json.id) {
+          document.getElementById('intake_farmer_id').value = json.id;
+        }
+      } catch (e) {
+        showResult('farmer_result', 'Error: ' + e.message, false);
+      }
+    }
+
+    async function getFarmers() {
+      try {
+        const res = await fetch(`${API_URL}/farmers`);
+        const json = await res.json();
+        showResult('farmers_list', JSON.stringify(json, null, 2), true);
+      } catch (e) {
+        showResult('farmers_list', 'Error: ' + e.message, false);
+      }
+    }
+
+    async function getWarehouses() {
+      try {
+        const res = await fetch(`${API_URL}/warehouses`);
+        const json = await res.json();
+        showResult('warehouses_list', JSON.stringify(json, null, 2), true);
+      } catch (e) {
+        showResult('warehouses_list', 'Error: ' + e.message, false);
+      }
+    }
+
+    async function createIntake() {
+      const data = {
+        receipt_number: document.getElementById('intake_receipt').value,
+        farmer_id: document.getElementById('intake_farmer_id').value,
+        warehouse_id: document.getElementById('intake_warehouse_id').value,
+        crop_type_code: document.getElementById('intake_crop').value,
+        gross_weight_kg: parseFloat(document.getElementById('intake_gross').value),
+        net_weight_kg: parseFloat(document.getElementById('intake_net').value),
+        gross_value: parseFloat(document.getElementById('intake_value').value),
+        advance_amount: parseFloat(document.getElementById('intake_advance').value),
+        balance_amount: parseFloat(document.getElementById('intake_balance').value),
+        grade_name: document.getElementById('intake_grade').value,
+        status: document.getElementById('intake_status').value,
+        agent_id: document.getElementById('intake_agent_id').value,
+      };
+
+      try {
+        const res = await fetch(`${API_URL}/intake`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(data)
+        });
+        const json = await res.json();
+        showResult('intake_result', JSON.stringify(json, null, 2), res.ok);
+      } catch (e) {
+        showResult('intake_result', 'Error: ' + e.message, false);
+      }
+    }
+
+    async function getIntakes() {
+      try {
+        const res = await fetch(`${API_URL}/intake`);
+        const json = await res.json();
+        showResult('intakes_list', JSON.stringify(json, null, 2), true);
+      } catch (e) {
+        showResult('intakes_list', 'Error: ' + e.message, false);
+      }
+    }
+
+    function showResult(id, text, ok) {
+      const el = document.getElementById(id);
+      el.textContent = text;
+      el.style.display = 'block';
+      el.className = 'result' + (ok ? '' : ' error');
+    }
+  </script>
+</body>
+</html>
