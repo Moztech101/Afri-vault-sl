@@ -5,6 +5,9 @@ import { DatabaseConfig } from './database/database.config';
 import { FarmersModule } from './farmers/farmers.module';
 import { WarehousesModule } from './warehouses/warehouses.module';
 import { IntakeModule } from './intake/intake.module';
+import { MarketplaceModule } from './marketplace/marketplace.module';
+import { AdminModule } from './admin/admin.module';
+import { MomoModule } from './momo/momo.module';
 
 @Module({
   imports: [
@@ -13,6 +16,9 @@ import { IntakeModule } from './intake/intake.module';
     FarmersModule,
     WarehousesModule,
     IntakeModule,
+    MarketplaceModule,
+    AdminModule,
+    MomoModule,
   ],
 })
 export class AppModule {}
