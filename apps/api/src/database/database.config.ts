@@ -17,8 +17,9 @@ export class DatabaseConfig implements TypeOrmOptionsFactory {
       username: this.configService.get('DATABASE_USERNAME'),
       password: this.configService.get('DATABASE_PASSWORD'),
       database: this.configService.get('DATABASE_NAME'),
+      ssl: { rejectUnauthorized: false },
       entities: [Farmer, Warehouse, IntakeReceipt],
-      synchronize: true,
+      synchronize: false,
       logging: true,
     };
   }
