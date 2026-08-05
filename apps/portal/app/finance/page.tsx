@@ -1,130 +1,72 @@
-'use client'
+import { fetchIntake } from "@/lib/api";
 
-import { useEffect, useState } from 'react'
-import { API_URL } from '@/lib/api'
-import Sidebar from '@/components/Sidebar'
-import PageHeader from '@/components/PageHeader'
+export default async function FinancePage() {
+  const receipts = await fetchIntake();
 
-export default function FinancePage() {
-  const [intakes, setIntakes] = useState([])
-  const [farmers, setFarmers] = useState([])
-  const [loading, setLoading] = useState(true)
-
-  useEffect(() => {
-    async function load() {
-      try {
-        const [i, f] = await Promise.all([
-          fetch(`${API_URL}/intake`).then(r => r.json()),
-          fetch(`${API_URL}/farmers`).then(r => r.json()),
-        ])
-        setIntakes(i)
-        setFarmers(f)
-      } catch (e) { console.error(e) }
-      finally { setLoading(false) }
-    }
-    load()
-  }, [])
-
-  const totalValue = intakes.reduce((s, r) => s + (parseFloat(r.gross_value) || 0), 0)
-  const totalAdvance = intakes.reduce((s, r) => s + (parseFloat(r.advance_amount) || 0), 0)
-  const totalBalance = intakes.reduce((s, r) => s + (parseFloat(r.balance_amount) || 0), 0)
-  const avgAdvanceRate = totalValue > 0 ? (totalAdvance / totalValue) * 100 : 0
-
-  const farmerMap = {}
-  farmers.forEach(f => farmerMap[f.id] = f)
-
-  if (loading) return <div style={styles.loading}>Loading finance data...</div>
+  const totalGross = receipts.reduce((s: number, r: any) => s + (Number(r.gross_value) || 0), 0);
+  const totalAdvance = receipts.reduce((s: number, r: any) => s + (Number(r.advance_amount) || 0), 0);
+  const totalBalance = receipts.reduce((s: number, r: any) => s + (Number(r.balance_amount) || 0), 0);
 
   return (
-    <div style={styles.container}>
-      <Sidebar />
-      <main style={styles.main}>
-        <PageHeader title="💰 Financial Ledger" subtitle="Advances, payouts, and collateral tracking" />
+    <div>
+      <h2 className="text-3xl font-bold text-gray-800 mb-6">Finance</h2>
 
-        <div style={styles.kpiGrid}>
-          <div style={styles.kpiCard}>
-            <span style={styles.kpiLabel}>Total Collateral Value</span>
-            <span style={styles.kpiValue}>SLL {totalValue.toLocaleString()}</span>
-          </div>
-          <div style={styles.kpiCard}>
-            <span style={styles.kpiLabel}>Total Advances Paid</span>
-            <span style={styles.kpiValue}>SLL {totalAdvance.toLocaleString()}</span>
-          </div>
-          <div style={styles.kpiCard}>
-            <span style={styles.kpiLabel}>Outstanding Balance</span>
-            <span style={styles.kpiValue}>SLL {totalBalance.toLocaleString()}</span>
-          </div>
-          <div style={styles.kpiCard}>
-            <span style={styles.kpiLabel}>Avg Advance Rate</span>
-            <span style={styles.kpiValue}>{avgAdvanceRate.toFixed(1)}%</span>
-          </div>
+      <div className="grid grid-cols-1 md:grid-cols-3 gap-4 mb-8">
+        <div className="bg-white rounded-xl shadow p-5 border-l-4 border-emerald-500">
+          <p className="text-sm text-gray-500">Total Gross Value</p>
+          <p className="text-2xl font-bold text-emerald-700">SLL {totalGross.toLocaleString()}</p>
         </div>
+        <div className="bg-white rounded-xl shadow p-5 border-l-4 border-blue-500">
+          <p className="text-sm text-gray-500">Total Advances Paid</p>
+          <p className="text-2xl font-bold text-blue-700">SLL {totalAdvance.toLocaleString()}</p>
+        </div>
+        <div className="bg-white rounded-xl shadow p-5 border-l-4 border-amber-500">
+          <p className="text-sm text-gray-500">Total Balance Owed</p>
+          <p className="text-2xl font-bold text-amber-700">SLL {totalBalance.toLocaleString()}</p>
+        </div>
+      </div>
 
-        <div style={styles.panel}>
-          <h2 style={styles.panelTitle}>📋 Farmer Payout Summary</h2>
-          <table style={styles.table}>
-            <thead>
-              <tr style={styles.headerRow}>
-                <th style={styles.th}>Receipt</th>
-                <th style={styles.th}>Farmer</th>
-                <th style={styles.th}>Gross Value</th>
-                <th style={styles.th}>Advance</th>
-                <th style={styles.th}>Balance</th>
-                <th style={styles.th}>Advance %</th>
-                <th style={styles.th}>Status</th>
+      <div className="bg-white rounded-xl shadow overflow-hidden">
+        <h3 className="text-lg font-semibold p-6 pb-0">Payout Summary by Receipt</h3>
+        <div className="overflow-x-auto p-6">
+          <table className="w-full text-sm">
+            <thead className="bg-gray-50">
+              <tr>
+                <th className="text-left p-3">Receipt</th>
+                <th className="text-right p-3">Gross Value</th>
+                <th className="text-right p-3">Advance</th>
+                <th className="text-right p-3">Balance</th>
+                <th className="text-right p-3">Advance %</th>
               </tr>
             </thead>
             <tbody>
-              {intakes.map(r => {
-                const farmer = farmerMap[r.farmer_id]
-                const pct = r.gross_value > 0 ? (r.advance_amount / r.gross_value) * 100 : 0
-                return (
-                  <tr key={r.uuid} style={styles.row}>
-                    <td style={styles.td}><code style={styles.code}>{r.receipt_number}</code></td>
-                    <td style={styles.td}>{farmer ? `${farmer.first_name} ${farmer.last_name}` : r.farmer_id}</td>
-                    <td style={styles.td}>SLL {parseFloat(r.gross_value).toLocaleString()}</td>
-                    <td style={styles.td}>SLL {parseFloat(r.advance_amount).toLocaleString()}</td>
-                    <td style={styles.td}>SLL {parseFloat(r.balance_amount).toLocaleString()}</td>
-                    <td style={styles.td}>
-                      <div style={styles.pctBar}>
-                        <div style={{...styles.pctFill, width: `${Math.min(pct, 100)}%`}} />
-                      </div>
-                      <span style={styles.pctText}>{pct.toFixed(0)}%</span>
-                    </td>
-                    <td style={styles.td}>
-                      <span style={{...styles.statusBadge, background: r.status === 'STORED' ? '#e8f5e9' : '#fff3e0', color: r.status === 'STORED' ? '#2e7d32' : '#e65100'}}>
-                        {r.status}
-                      </span>
-                    </td>
-                  </tr>
-                )
-              })}
+              {receipts.length === 0 ? (
+                <tr><td colSpan={5} className="p-8 text-center text-gray-500">No financial data yet.</td></tr>
+              ) : (
+                receipts.map((r: any) => {
+                  const advPct = r.gross_value > 0 ? ((r.advance_amount / r.gross_value) * 100).toFixed(1) : '0';
+                  return (
+                    <tr key={r.uuid || r.id} className="border-t hover:bg-gray-50">
+                      <td className="p-3 font-mono text-xs">{r.receipt_number}</td>
+                      <td className="p-3 text-right">{Number(r.gross_value).toLocaleString()}</td>
+                      <td className="p-3 text-right text-blue-600">{Number(r.advance_amount).toLocaleString()}</td>
+                      <td className="p-3 text-right text-amber-600">{Number(r.balance_amount).toLocaleString()}</td>
+                      <td className="p-3 text-right">
+                        <div className="flex items-center justify-end gap-2">
+                          <div className="w-16 bg-gray-200 rounded-full h-2">
+                            <div className="bg-blue-500 h-2 rounded-full" style={{ width: `${Math.min(100, Number(advPct))}%` }} />
+                          </div>
+                          <span className="text-xs">{advPct}%</span>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })
+              )}
             </tbody>
           </table>
         </div>
-      </main>
+      </div>
     </div>
-  )
-}
-
-const styles = {
-  container: { display: 'flex', minHeight: '100vh' },
-  main: { flex: 1, padding: '24px', overflowY: 'auto' },
-  loading: { display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100vh', fontSize: '20px', color: '#4caf50' },
-  kpiGrid: { display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: '16px', marginBottom: '24px' },
-  kpiCard: { background: 'white', padding: '20px', borderRadius: '10px', boxShadow: '0 1px 3px rgba(0,0,0,0.08)', textAlign: 'center' },
-  kpiLabel: { display: 'block', fontSize: '12px', color: '#888', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '8px' },
-  kpiValue: { display: 'block', fontSize: '24px', fontWeight: 'bold', color: '#2e7d32' },
-  panel: { background: 'white', borderRadius: '12px', padding: '20px', boxShadow: '0 1px 3px rgba(0,0,0,0.1)', overflowX: 'auto' },
-  panelTitle: { margin: '0 0 16px', fontSize: '18px', color: '#333' },
-  table: { width: '100%', borderCollapse: 'collapse', fontSize: '13px' },
-  headerRow: { background: '#f5f5f5', textAlign: 'left' },
-  th: { padding: '12px', fontWeight: '600', color: '#555', borderBottom: '2px solid #e0e0e0', whiteSpace: 'nowrap' },
-  row: { borderBottom: '1px solid #f0f0f0' },
-  td: { padding: '12px', color: '#444' },
-  code: { background: '#f5f5f5', padding: '3px 8px', borderRadius: '4px', fontSize: '12px', fontFamily: 'monospace' },
-  pctBar: { width: '60px', height: '6px', background: '#e0e0e0', borderRadius: '3px', display: 'inline-block', marginRight: '8px', verticalAlign: 'middle' },
-  pctFill: { height: '100%', borderRadius: '3px', background: '#4caf50' },
-  pctText: { fontSize: '12px', color: '#666' },
-  statusBadge: { padding: '4px 10px', borderRadius: '12px', fontSize: '11px', fontWeight: '600' },
+  );
 }

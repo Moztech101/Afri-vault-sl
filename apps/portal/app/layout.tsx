@@ -1,14 +1,23 @@
-export const metadata = {
-  title: 'AgriVault SL - Investor Portal',
-  description: 'Agricultural Warehouse Management & Marketplace',
-}
+import type { Metadata } from "next";
+import "./globals.css";
+import Sidebar from "@/components/Sidebar";
 
-export default function RootLayout({ children }) {
+export const metadata: Metadata = {
+  title: "AgriVault SL Portal",
+  description: "Agricultural Warehouse Management System",
+};
+
+export default function RootLayout({
+  children,
+}: {
+  children: React.ReactNode;
+}) {
   return (
     <html lang="en">
-      <body style={{ margin: 0, fontFamily: 'Segoe UI, sans-serif', background: '#f0f2f5' }}>
-        {children}
+      <body className="flex">
+        <Sidebar />
+        <main className="ml-64 flex-1 p-8">{children}</main>
       </body>
     </html>
-  )
+  );
 }
