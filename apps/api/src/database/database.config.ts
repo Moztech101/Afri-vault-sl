@@ -12,12 +12,13 @@ export class DatabaseConfig implements TypeOrmOptionsFactory {
   createTypeOrmOptions(): TypeOrmModuleOptions {
     return {
       type: 'postgres',
-      host: this.configService.get('DATABASE_HOST'),
-      port: parseInt(this.configService.get('DATABASE_PORT')),
-      username: this.configService.get('DATABASE_USERNAME'),
-      password: this.configService.get('DATABASE_PASSWORD'),
-      database: this.configService.get('DATABASE_NAME'),
-      ssl: { rejectUnauthorized: false },
+      url: this.configService.get('DATABASE_URL'),
+      ssl: true,
+      extra: {
+        ssl: {
+          rejectUnauthorized: false,
+        },
+      },
       entities: [Farmer, Warehouse, IntakeReceipt],
       synchronize: false,
       logging: true,

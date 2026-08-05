@@ -1,0 +1,15 @@
+RENDER ENVIRONMENT VARIABLES
+============================
+
+DELETE these old variables:
+- DATABASE_HOST
+- DATABASE_PORT  
+- DATABASE_USERNAME
+- DATABASE_PASSWORD
+- DATABASE_NAME
+
+ADD this ONE variable:
+NAME: DATABASE_URL
+VALUE: postgresql://neondb_owner:np8_Z2Wnjs8bMQkw@ep-lively-feather-aucb1q6k-pooler.c-10.us-east-1.aws.neon.tech/neondb?sslmode=require
+
+Then click Save Changes.
