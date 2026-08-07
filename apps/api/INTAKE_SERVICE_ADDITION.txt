@@ -1,0 +1,9 @@
+// ADD THIS METHOD to your existing intake.service.ts
+
+async findByFarmer(farmerId: string) {
+  return this.intakeRepository.find({
+    where: { farmerId },
+    relations: ['warehouse', 'farmer'],
+    order: { createdAt: 'DESC' },
+  });
+}

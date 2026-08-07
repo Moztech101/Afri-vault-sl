@@ -1,0 +1,40 @@
+// ADD THESE METHODS TO YOUR EXISTING farmers.controller.ts
+
+import { RegisterFarmerDto } from './dto/register-farmer.dto';
+import { FarmerLoginDto } from './dto/farmer-login.dto';
+
+// POST /farmers/register - Public farmer self-registration
+@Post('register')
+async register(@Body() dto: RegisterFarmerDto) {
+  return this.farmersService.register(dto);
+}
+
+// POST /farmers/login - Farmer login
+@Post('login')
+async login(@Body() dto: FarmerLoginDto) {
+  return this.farmersService.login(dto);
+}
+
+// GET /farmers/me - Get current farmer profile
+@Get('me')
+async getMe(@Headers('authorization') auth: string) {
+  const token = auth?.replace('Bearer ', '');
+  if (!token) throw new UnauthorizedException();
+  return this.farmersService.getMe(token);
+}
+
+// GET /farmers/me/receipts - Get my intake receipts
+@Get('me/receipts')
+async getMyReceipts(@Headers('authorization') auth: string) {
+  const token = auth?.replace('Bearer ', '');
+  if (!token) throw new UnauthorizedException();
+  return this.farmersService.getMyReceipts(token);
+}
+
+// GET /farmers/me/balance - Get my stock balance & payouts
+@Get('me/balance')
+async getMyBalance(@Headers('authorization') auth: string) {
+  const token = auth?.replace('Bearer ', '');
+  if (!token) throw new UnauthorizedException();
+  return this.farmersService.getMyBalance(token);
+}

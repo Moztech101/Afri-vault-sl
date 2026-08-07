@@ -1,0 +1,7 @@
+// ADD THIS to your existing intake.controller.ts
+
+// GET /intake/farmer/:farmerId - Get receipts for a specific farmer
+@Get('farmer/:farmerId')
+async getByFarmer(@Param('farmerId') farmerId: string) {
+  return this.intakeService.findByFarmer(farmerId);
+}
