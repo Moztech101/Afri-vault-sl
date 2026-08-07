@@ -14,7 +14,7 @@ export class FarmersService {
   ) {}
 
   async findAll() {
-    return this.farmerRepository.find({ order: { createdAt: 'DESC' } });
+    return this.farmerRepository.find({ order: { createdAt: 'DESC' } as any });
   }
 
   async findOne(id: string) {
@@ -24,12 +24,12 @@ export class FarmersService {
   }
 
   async create(dto: CreateFarmerDto) {
-    const farmer = this.farmerRepository.create(dto);
+    const farmer = this.farmerRepository.create(dto as any);
     return this.farmerRepository.save(farmer);
   }
 
   async update(id: string, dto: UpdateFarmerDto) {
-    await this.farmerRepository.update(id, dto);
+    await this.farmerRepository.update(id, dto as any);
     return this.findOne(id);
   }
 
@@ -48,15 +48,13 @@ export class FarmersService {
   }
 
   async register(dto: any) {
-    const existing = await this.farmerRepository.findOneBy([
-      { phoneNumber: dto.phoneNumber },
-      { nationalId: dto.nationalId }
-    ] as any);
-    if (existing) {
+    const existingPhone = await this.farmerRepository.findOne({ where: { phoneNumber: dto.phoneNumber } as any });
+    const existingId = await this.farmerRepository.findOne({ where: { nationalId: dto.nationalId } as any });
+    if (existingPhone || existingId) {
       throw new Error('Phone number or National ID already registered');
     }
 
-    const farmer = this.farmerRepository.create({
+    const farmerData: any = {
       firstName: dto.firstName,
       lastName: dto.lastName,
       nationalId: dto.nationalId,
@@ -67,8 +65,9 @@ export class FarmersService {
       village: dto.village,
       pin: dto.pin,
       idCardImage: dto.idCardBase64 || null,
-    });
+    };
 
+    const farmer = this.farmerRepository.create(farmerData);
     const saved = await this.farmerRepository.save(farmer);
     const token = this.createToken(saved);
     const { pin, idCardImage, ...result } = saved as any;
@@ -76,10 +75,9 @@ export class FarmersService {
   }
 
   async login(dto: any) {
-    const farmer = await this.farmerRepository.findOneBy({
-      phoneNumber: dto.phoneNumber,
-      pin: dto.pin
-    } as any);
+    const farmer = await this.farmerRepository.findOne({
+      where: { phoneNumber: dto.phoneNumber, pin: dto.pin } as any
+    });
     if (!farmer) throw new UnauthorizedException('Invalid phone or PIN');
 
     const token = this.createToken(farmer);
@@ -90,7 +88,7 @@ export class FarmersService {
   async getMe(token: string) {
     try {
       const payload = JSON.parse(Buffer.from(token, 'base64').toString());
-      const farmer = await this.farmerRepository.findOneBy({ id: payload.sub } as any);
+      const farmer = await this.farmerRepository.findOne({ where: { id: payload.sub } as any });
       if (!farmer) throw new UnauthorizedException();
       const { pin, idCardImage, ...result } = farmer as any;
       return result;
