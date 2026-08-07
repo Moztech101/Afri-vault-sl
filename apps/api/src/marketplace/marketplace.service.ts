@@ -32,7 +32,7 @@ export class MarketplaceService {
         price_per_kg: r.gross_value / r.net_weight_kg,
         warehouse: warehouse?.warehouse_name || 'Unknown',
         district: warehouse?.district || 'Unknown',
-        farmer_name: farmer ? `${farmer.first_name} ${farmer.last_name}` : 'Unknown',
+        farmer_name: farmer ? `${farmer.firstName} ${farmer.lastName}` : 'Unknown',
         status: r.status,
         listed_at: r.created_at,
       });
