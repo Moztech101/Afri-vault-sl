@@ -1,29 +1,43 @@
-import { UnauthorizedException } from '@nestjs/common';
-import { Injectable } from '@nestjs/common';
+import { Injectable, UnauthorizedException, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
+import { Repository, DataSource } from 'typeorm';
 import { Farmer } from './entities/farmer.entity';
 import { CreateFarmerDto } from './dto/create-farmer.dto';
+import { UpdateFarmerDto } from './dto/update-farmer.dto';
 
 @Injectable()
 export class FarmersService {
   constructor(
     @InjectRepository(Farmer)
-    private farmerRepo: Repository<Farmer>,
+    private readonly farmerRepository: Repository<Farmer>,
+    private readonly dataSource: DataSource,
   ) {}
 
-  async findAll(): Promise<Farmer[]> {
-    return this.farmerRepo.find();
+  async findAll() {
+    return this.farmerRepository.find({ order: { createdAt: 'DESC' } });
   }
 
-  async findOne(id: string): Promise<Farmer> {
-    return this.farmerRepo.findOne({ where: { id } });
+  async findOne(id: string) {
+    const farmer = await this.farmerRepository.findOne({ where: { id } });
+    if (!farmer) throw new NotFoundException('Farmer not found');
+    return farmer;
   }
 
-  async create(createFarmerDto: CreateFarmerDto): Promise<Farmer> {
-    const farmer = this.farmerRepo.create(createFarmerDto);
-    return this.farmerRepo.save(farmer);
+  async create(dto: CreateFarmerDto) {
+    const farmer = this.farmerRepository.create(dto);
+    return this.farmerRepository.save(farmer);
   }
+
+  async update(id: string, dto: UpdateFarmerDto) {
+    await this.farmerRepository.update(id, dto);
+    return this.findOne(id);
+  }
+
+  async remove(id: string) {
+    await this.farmerRepository.delete(id);
+    return { deleted: true };
+  }
+
   private createToken(farmer: any): string {
     return Buffer.from(JSON.stringify({
       sub: farmer.id,
@@ -33,14 +47,14 @@ export class FarmersService {
     })).toString('base64');
   }
 
-  async register(dto: RegisterFarmerDto) {
+  async register(dto: any) {
     const existing = await this.farmerRepository.findOne({
       where: [{ phoneNumber: dto.phoneNumber }, { nationalId: dto.nationalId }],
     });
     if (existing) {
       throw new Error('Phone number or National ID already registered');
     }
-    
+
     const farmer = this.farmerRepository.create({
       firstName: dto.firstName,
       lastName: dto.lastName,
@@ -53,21 +67,21 @@ export class FarmersService {
       pin: dto.pin,
       idCardImage: dto.idCardBase64 || null,
     });
-    
+
     const saved = await this.farmerRepository.save(farmer);
     const token = this.createToken(saved);
-    const { pin, idCardImage, ...result } = saved;
+    const { pin, idCardImage, ...result } = saved as any;
     return { token, farmer: result };
   }
 
-  async login(dto: FarmerLoginDto) {
+  async login(dto: any) {
     const farmer = await this.farmerRepository.findOne({
       where: { phoneNumber: dto.phoneNumber, pin: dto.pin },
     });
     if (!farmer) throw new UnauthorizedException('Invalid phone or PIN');
-    
+
     const token = this.createToken(farmer);
-    const { pin, idCardImage, ...result } = farmer;
+    const { pin, idCardImage, ...result } = farmer as any;
     return { token, farmer: result };
   }
 
@@ -76,7 +90,7 @@ export class FarmersService {
       const payload = JSON.parse(Buffer.from(token, 'base64').toString());
       const farmer = await this.farmerRepository.findOne({ where: { id: payload.sub } });
       if (!farmer) throw new UnauthorizedException();
-      const { pin, idCardImage, ...result } = farmer;
+      const { pin, idCardImage, ...result } = farmer as any;
       return result;
     } catch {
       throw new UnauthorizedException();
@@ -86,7 +100,7 @@ export class FarmersService {
   async getMyReceipts(token: string) {
     const payload = JSON.parse(Buffer.from(token, 'base64').toString());
     return this.dataSource.query(`
-      SELECT ir.*, w.warehouse_name, w.district as warehouse_district
+      SELECT ir.*, w.warehouse_name
       FROM intake_receipts ir
       JOIN warehouses w ON w.id = ir.warehouse_id
       WHERE ir.farmer_id = $1
@@ -97,7 +111,7 @@ export class FarmersService {
   async getMyBalance(token: string) {
     const payload = JSON.parse(Buffer.from(token, 'base64').toString());
     const result = await this.dataSource.query(`
-      SELECT 
+      SELECT
         COUNT(*) as total_receipts,
         COALESCE(SUM(net_weight_kg), 0) as total_stock_kg,
         COALESCE(SUM(gross_value), 0) as total_value,

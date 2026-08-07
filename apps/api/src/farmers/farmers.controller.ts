@@ -1,37 +1,39 @@
-import { RegisterFarmerDto } from './dto/register-farmer.dto';
-import { FarmerLoginDto } from './dto/farmer-login.dto';
-import { UnauthorizedException } from '@nestjs/common';
-import { Controller, Get, Post, Body, Param } from '@nestjs/common';
-import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
+import { Controller, Get, Post, Patch, Delete, Body, Param, Headers, UnauthorizedException } from '@nestjs/common';
 import { FarmersService } from './farmers.service';
 import { CreateFarmerDto } from './dto/create-farmer.dto';
+import { UpdateFarmerDto } from './dto/update-farmer.dto';
+import { RegisterFarmerDto } from './dto/register-farmer.dto';
+import { FarmerLoginDto } from './dto/farmer-login.dto';
 
-@ApiTags('Farmers')
 @Controller('farmers')
 export class FarmersController {
   constructor(private readonly farmersService: FarmersService) {}
 
   @Get()
-  @ApiOperation({ summary: 'Get all farmers' })
-  @ApiResponse({ status: 200, description: 'List of all farmers' })
   findAll() {
     return this.farmersService.findAll();
   }
 
   @Get(':id')
-  @ApiOperation({ summary: 'Get farmer by ID' })
-  @ApiResponse({ status: 200, description: 'Farmer found' })
-  @ApiResponse({ status: 404, description: 'Farmer not found' })
   findOne(@Param('id') id: string) {
     return this.farmersService.findOne(id);
   }
 
   @Post()
-  @ApiOperation({ summary: 'Create new farmer' })
-  @ApiResponse({ status: 201, description: 'Farmer created' })
-  create(@Body() createFarmerDto: CreateFarmerDto) {
-    return this.farmersService.create(createFarmerDto);
+  create(@Body() dto: CreateFarmerDto) {
+    return this.farmersService.create(dto);
   }
+
+  @Patch(':id')
+  update(@Param('id') id: string, @Body() dto: UpdateFarmerDto) {
+    return this.farmersService.update(id, dto);
+  }
+
+  @Delete(':id')
+  remove(@Param('id') id: string) {
+    return this.farmersService.remove(id);
+  }
+
   @Post('register')
   async register(@Body() dto: RegisterFarmerDto) {
     return this.farmersService.register(dto);
