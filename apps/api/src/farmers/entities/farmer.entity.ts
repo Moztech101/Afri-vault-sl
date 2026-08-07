@@ -1,4 +1,10 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn } from 'typeorm';
+import {
+  Entity,
+  PrimaryGeneratedColumn,
+  Column,
+  CreateDateColumn,
+  UpdateDateColumn,
+} from 'typeorm';
 
 @Entity('farmers')
 export class Farmer {
@@ -6,16 +12,19 @@ export class Farmer {
   id: string;
 
   @Column()
-  first_name: string;
+  firstName: string;
 
   @Column()
-  last_name: string;
+  lastName: string;
 
   @Column({ unique: true })
-  national_id: string;
+  nationalId: string;
 
-  @Column()
-  phone_number: string;
+  @Column({ unique: true })
+  phoneNumber: string;
+
+  @Column({ nullable: true })
+  email: string;
 
   @Column()
   district: string;
@@ -26,12 +35,15 @@ export class Farmer {
   @Column()
   village: string;
 
+  @Column({ nullable: true })
+  pin: string;
+
   @Column({ type: 'text', nullable: true })
-  gps_coordinates: string;
+  idCardImage: string;
 
   @CreateDateColumn()
-  created_at: Date;
+  createdAt: Date;
 
   @UpdateDateColumn()
-  updated_at: Date;
+  updatedAt: Date;
 }
