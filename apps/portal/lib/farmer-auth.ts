@@ -1,17 +1,7 @@
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
 
-export interface FarmerUser {
-  id: string;
-  firstName: string;
-  lastName: string;
-  phoneNumber: string;
-  nationalId: string;
-  district: string;
-  village: string;
-}
-
-export async function farmerRegister(data: any) {
-  const res = await fetch(`${API_URL}/farmers/register`, {
+export async function farmerRegister(data) {
+  const res = await fetch(API_URL + '/farmers/register', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(data),
@@ -20,8 +10,8 @@ export async function farmerRegister(data: any) {
   return res.json();
 }
 
-export async function farmerLogin(phoneNumber: string, pin: string) {
-  const res = await fetch(`${API_URL}/farmers/login`, {
+export async function farmerLogin(phoneNumber, pin) {
+  const res = await fetch(API_URL + '/farmers/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ phoneNumber, pin }),
@@ -30,43 +20,39 @@ export async function farmerLogin(phoneNumber: string, pin: string) {
   return res.json();
 }
 
-export async function getFarmerMe(token: string) {
-  const res = await fetch(`${API_URL}/farmers/me`, {
-    headers: { Authorization: `Bearer ${token}` },
+export async function getFarmerMe(token) {
+  const res = await fetch(API_URL + '/farmers/me', {
+    headers: { Authorization: 'Bearer ' + token },
   });
   if (!res.ok) throw new Error();
   return res.json();
 }
 
-export async function getFarmerReceipts(token: string) {
-  const res = await fetch(`${API_URL}/farmers/me/receipts`, {
-    headers: { Authorization: `Bearer ${token}` },
+export async function getFarmerReceipts(token) {
+  const res = await fetch(API_URL + '/farmers/me/receipts', {
+    headers: { Authorization: 'Bearer ' + token },
   });
   if (!res.ok) throw new Error();
   return res.json();
 }
 
-export async function getFarmerBalance(token: string) {
-  const res = await fetch(`${API_URL}/farmers/me/balance`, {
-    headers: { Authorization: `Bearer ${token}` },
+export async function getFarmerBalance(token) {
+  const res = await fetch(API_URL + '/farmers/me/balance', {
+    headers: { Authorization: 'Bearer ' + token },
   });
   if (!res.ok) throw new Error();
   return res.json();
 }
 
-export function setFarmerToken(token: string) {
-  if (typeof window !== 'undefined') {
-    localStorage.setItem('farmer_token', token);
-  }
+export function setFarmerToken(token) {
+  if (typeof window !== 'undefined') localStorage.setItem('farmer_token', token);
 }
 
-export function getFarmerToken(): string | null {
+export function getFarmerToken() {
   if (typeof window === 'undefined') return null;
   return localStorage.getItem('farmer_token');
 }
 
 export function removeFarmerToken() {
-  if (typeof window !== 'undefined') {
-    localStorage.removeItem('farmer_token');
-  }
+  if (typeof window !== 'undefined') localStorage.removeItem('farmer_token');
 }
