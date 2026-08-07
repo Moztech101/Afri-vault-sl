@@ -1,3 +1,6 @@
+import { RegisterFarmerDto } from './dto/register-farmer.dto';
+import { FarmerLoginDto } from './dto/farmer-login.dto';
+import { UnauthorizedException } from '@nestjs/common';
 import { Controller, Get, Post, Body, Param } from '@nestjs/common';
 import { ApiTags, ApiOperation, ApiResponse } from '@nestjs/swagger';
 import { FarmersService } from './farmers.service';
@@ -28,5 +31,35 @@ export class FarmersController {
   @ApiResponse({ status: 201, description: 'Farmer created' })
   create(@Body() createFarmerDto: CreateFarmerDto) {
     return this.farmersService.create(createFarmerDto);
+  }
+  @Post('register')
+  async register(@Body() dto: RegisterFarmerDto) {
+    return this.farmersService.register(dto);
+  }
+
+  @Post('login')
+  async login(@Body() dto: FarmerLoginDto) {
+    return this.farmersService.login(dto);
+  }
+
+  @Get('me')
+  async getMe(@Headers('authorization') auth: string) {
+    const token = auth?.replace('Bearer ', '');
+    if (!token) throw new UnauthorizedException();
+    return this.farmersService.getMe(token);
+  }
+
+  @Get('me/receipts')
+  async getMyReceipts(@Headers('authorization') auth: string) {
+    const token = auth?.replace('Bearer ', '');
+    if (!token) throw new UnauthorizedException();
+    return this.farmersService.getMyReceipts(token);
+  }
+
+  @Get('me/balance')
+  async getMyBalance(@Headers('authorization') auth: string) {
+    const token = auth?.replace('Bearer ', '');
+    if (!token) throw new UnauthorizedException();
+    return this.farmersService.getMyBalance(token);
   }
 }
