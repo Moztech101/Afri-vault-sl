@@ -1,0 +1,16 @@
+'use client';
+
+import React, { createContext, useContext, useState, useEffect } from 'react';
+import { getFarmerToken, getFarmerMe, removeFarmerToken } from '@/lib/farmer-auth';
+
+interface FarmerUser {
+  id: string;
+  firstName: string;
+  lastName: string;
+  phoneNumber: string;
+  nationalId: string;
+  district: string;
+  village: string;
+}
+
+interface ContextType {
