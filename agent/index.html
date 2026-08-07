@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="theme-color" content="#16a34a">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <title>AgriVault SL - Field Agent</title>
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="icon-192.png">
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif; background: #f3f4f6; color: #111827; overflow-x: hidden; }
+    .app { max-width: 480px; margin: 0 auto; min-height: 100vh; position: relative; padding-bottom: 70px; }
+    .header { background: linear-gradient(135deg, #16a34a 0%, #15803d 100%); color: #fff; padding: 20px 16px 16px; position: sticky; top: 0; z-index: 100; }
+    .header h1 { font-size: 20px; font-weight: 700; }
+    .header p { font-size: 13px; opacity: 0.9; margin-top: 2px; }
+    .offline-badge { position: fixed; top: 0; left: 0; right: 0; background: #dc2626; color: #fff; text-align: center; padding: 6px; font-size: 12px; font-weight: 600; z-index: 200; display: none; }
+    .offline-badge.show { display: block; }
+    .page { display: none; animation: fadeIn 0.2s ease; }
+    .page.active { display: block; }
+    @keyframes fadeIn { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+    .card { background: #fff; border-radius: 16px; margin: 12px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); }
+    .stats-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; padding: 12px; }
+    .stat-card { background: #fff; border-radius: 12px; padding: 16px; text-align: center; border-left: 4px solid #16a34a; }
+    .stat-card.blue { border-left-color: #2563eb; }
+    .stat-card.orange { border-left-color: #d97706; }
+    .stat-card.red { border-left-color: #dc2626; }
+    .stat-value { font-size: 28px; font-weight: 700; color: #16a34a; }
+    .stat-label { font-size: 12px; color: #6b7280; margin-top: 4px; }
+    .action-btn { display: flex; align-items: center; background: #fff; border-radius: 12px; margin: 8px 12px; padding: 16px; box-shadow: 0 1px 3px rgba(0,0,0,0.08); text-decoration: none; color: inherit; }
+    .action-icon { font-size: 28px; margin-right: 14px; }
+    .action-text { flex: 1; }
+    .action-title { font-size: 15px; font-weight: 600; }
+    .action-desc { font-size: 12px; color: #6b7280; margin-top: 2px; }
+    .action-arrow { font-size: 20px; color: #d1d5db; }
+    .bottom-nav { position: fixed; bottom: 0; left: 0; right: 0; background: #fff; border-top: 1px solid #e5e7eb; display: flex; justify-content: space-around; padding: 8px 0 12px; z-index: 100; max-width: 480px; margin: 0 auto; left: 50%; transform: translateX(-50%); }
+    .nav-item { text-align: center; padding: 4px 12px; border-radius: 8px; }
+    .nav-item.active { background: #f0fdf4; }
+    .nav-icon { font-size: 22px; display: block; }
+    .nav-label { font-size: 10px; color: #9ca3af; margin-top: 2px; }
+    .nav-item.active .nav-label { color: #16a34a; font-weight: 600; }
+    .form-group { margin-bottom: 14px; }
+    .form-label { display: block; font-size: 13px; font-weight: 600; color: #374151; margin-bottom: 6px; }
+    .form-input { width: 100%; padding: 12px; border: 1px solid #e5e7eb; border-radius: 10px; font-size: 15px; background: #f9fafb; -webkit-appearance: none; }
+    .form-input:focus { outline: none; border-color: #16a34a; background: #fff; }
+    .select-row { padding: 12px; border: 1px solid #e5e7eb; border-radius: 10px; margin-bottom: 8px; cursor: pointer; }
+    .select-row.selected { border-color: #16a34a; background: #f0fdf4; }
+    .select-text { font-size: 15px; font-weight: 500; }
+    .select-sub { font-size: 12px; color: #6b7280; margin-top: 2px; }
+    .btn-primary { width: 100%; padding: 14px; background: #16a34a; color: #fff; border: none; border-radius: 12px; font-size: 15px; font-weight: 600; cursor: pointer; margin-top: 12px; }
+    .btn-primary:disabled { opacity: 0.6; }
+    .btn-secondary { width: 100%; padding: 12px; background: transparent; color: #6b7280; border: 1px solid #e5e7eb; border-radius: 12px; font-size: 14px; cursor: pointer; margin-top: 8px; }
+    .grade-box { border-radius: 12px; padding: 16px; margin-top: 16px; text-align: center; }
+    .grade-a { background: #dcfce7; color: #166534; }
+    .grade-b { background: #fef9c3; color: #854d0e; }
+    .grade-c { background: #ffedd5; color: #9a3412; }
+    .grade-reject { background: #fee2e2; color: #991b1b; }
+    .grade-title { font-size: 24px; font-weight: 700; }
+    .grade-price { font-size: 16px; margin-top: 4px; }
+    .grade-desc { font-size: 13px; margin-top: 6px; opacity: 0.8; }
+    .list-item { display: flex; align-items: center; background: #fff; margin: 6px 12px; padding: 14px; border-radius: 12px; box-shadow: 0 1px 2px rgba(0,0,0,0.05); }
+    .avatar { width: 44px; height: 44px; border-radius: 50%; background: #dcfce7; display: flex; align-items: center; justify-content: center; font-weight: 700; color: #16a34a; margin-right: 12px; font-size: 14px; }
+    .list-name { font-size: 15px; font-weight: 600; }
+    .list-sub { font-size: 12px; color: #6b7280; margin-top: 2px; }
+    .list-arrow { margin-left: auto; font-size: 18px; color: #d1d5db; }
+    .empty-state { text-align: center; padding: 40px 20px; }
+    .empty-icon { font-size: 48px; }
+    .empty-title { font-size: 18px; font-weight: 600; margin-top: 12px; }
+    .empty-sub { font-size: 14px; color: #6b7280; margin-top: 4px; }
+    .sync-btn { background: #16a34a; color: #fff; margin: 12px; padding: 16px; border-radius: 12px; text-align: center; font-weight: 600; cursor: pointer; border: none; width: calc(100% - 24px); font-size: 15px; }
+    .record-card { display: flex; align-items: center; background: #fff; margin: 6px 12px; padding: 14px; border-radius: 12px; }
+    .record-info { flex: 1; }
+    .record-title { font-size: 15px; font-weight: 600; }
+    .record-sub { font-size: 12px; color: #6b7280; margin-top: 2px; }
+    .record-date { font-size: 11px; color: #9ca3af; margin-top: 4px; }
+    .record-status { font-size: 12px; padding: 4px 10px; border-radius: 20px; font-weight: 500; }
+    .status-pending { background: #fef3c7; color: #92400e; }
+    .status-synced { background: #dcfce7; color: #166534; }
+    .delete-btn { padding: 8px; font-size: 18px; background: none; border: none; cursor: pointer; }
+    .step-indicator { display: flex; justify-content: center; gap: 8px; margin: 16px 0; }
+    .step-dot { width: 8px; height: 8px; border-radius: 50%; background: #d1d5db; }
+    .step-dot.active { background: #16a34a; }
+    .toast { position: fixed; bottom: 80px; left: 50%; transform: translateX(-50%); background: #111827; color: #fff; padding: 12px 20px; border-radius: 10px; font-size: 14px; z-index: 300; opacity: 0; transition: opacity 0.3s; pointer-events: none; }
+    .toast.show { opacity: 1; }
+    .detail-row { display: flex; align-items: center; padding: 12px 0; border-bottom: 1px solid #f3f4f6; }
+    .detail-icon { font-size: 18px; margin-right: 12px; width: 24px; text-align: center; }
+    .detail-label { font-size: 12px; color: #9ca3af; }
+    .detail-value { font-size: 15px; color: #111827; font-weight: 500; margin-top: 2px; }
+    .install-banner { background: #16a34a; color: #fff; padding: 12px 16px; display: flex; align-items: center; justify-content: space-between; margin: 12px; border-radius: 12px; }
+    .install-banner button { background: #fff; color: #16a34a; border: none; padding: 8px 16px; border-radius: 8px; font-weight: 600; cursor: pointer; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div class="offline-badge" id="offlineBadge">📴 Offline Mode — Data will sync when connected</div>
+
+  <div class="app">
+    <!-- HOME PAGE -->
+    <div class="page active" id="page-home">
+      <div class="header">
+        <h1>AgriVault SL</h1>
+        <p>Field Agent Dashboard</p>
+      </div>
+      <div id="installBanner" class="install-banner hidden">
+        <span>📲 Add to Home Screen for offline use</span>
+        <button onclick="installPWA()">Install</button>
+      </div>
+      <div class="stats-grid">
+        <div class="stat-card"><div class="stat-value" id="stat-farmers">0</div><div class="stat-label">Farmers</div></div>
+        <div class="stat-card blue"><div class="stat-value" id="stat-warehouses">0</div><div class="stat-label">Warehouses</div></div>
+        <div class="stat-card orange"><div class="stat-value" id="stat-receipts">0</div><div class="stat-label">Receipts</div></div>
+        <div class="stat-card red"><div class="stat-value" id="stat-pending">0</div><div class="stat-label">Pending</div></div>
+      </div>
+      <div style="padding: 0 12px;">
+        <div class="action-btn" onclick="navigate('intake')">
+          <span class="action-icon">📷</span>
+          <div class="action-text"><div class="action-title">New Intake Receipt</div><div class="action-desc">Capture delivery & calculate grade</div></div>
+          <span class="action-arrow">›</span>
+        </div>
+        <div class="action-btn" onclick="navigate('farmers')">
+          <span class="action-icon">👨‍🌾</span>
+          <div class="action-text"><div class="action-title">Find Farmer</div><div class="action-desc">Search registered farmers</div></div>
+          <span class="action-arrow">›</span>
+        </div>
+        <div class="action-btn" onclick="navigate('sync')">
+          <span class="action-icon">📡</span>
+          <div class="action-text"><div class="action-title">Sync Data</div><div class="action-desc" id="sync-desc">0 records waiting</div></div>
+          <span class="action-arrow">›</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- INTAKE PAGE -->
+    <div class="page" id="page-intake">
+      <div class="header">
+        <h1>New Intake Receipt</h1>
+        <p id="intake-step-text">Step 1 of 3</p>
+      </div>
+      <div class="step-indicator">
+        <div class="step-dot active" id="dot1"></div>
+        <div class="step-dot" id="dot2"></div>
+        <div class="step-dot" id="dot3"></div>
+      </div>
+
+      <!-- Step 1: Select Farmer & Warehouse -->
+      <div id="intake-step-1">
+        <div class="card">
+          <div class="form-label">Select Farmer</div>
+          <div id="farmer-list"></div>
+          <div class="form-label" style="margin-top:16px">Select Warehouse</div>
+          <div id="warehouse-list"></div>
+          <div class="form-group" style="margin-top:16px">
+            <label class="form-label">Gross Weight (kg)</label>
+            <input type="number" class="form-input" id="gross-weight" placeholder="e.g. 2000">
+          </div>
+          <div class="form-group">
+            <label class="form-label">Net Weight (kg)</label>
+            <input type="number" class="form-input" id="net-weight" placeholder="e.g. 1950">
+          </div>
+          <button class="btn-primary" onclick="intakeNext(2)">Next: Quality Check ›</button>
+        </div>
+      </div>
+
+      <!-- Step 2: Quality Check -->
+      <div id="intake-step-2" class="hidden">
+        <div class="card">
+          <div class="form-group"><label class="form-label">Moisture Content (%)</label><input type="number" step="0.1" class="form-input" id="moisture" placeholder="e.g. 13.5"></div>
+          <div class="form-group"><label class="form-label">Broken Grains (%)</label><input type="number" step="0.1" class="form-input" id="broken" placeholder="e.g. 3.2"></div>
+          <div class="form-group"><label class="form-label">Foreign Matter (%)</label><input type="number" step="0.1" class="form-input" id="foreign" placeholder="e.g. 0.3"></div>
+          <div class="form-group"><label class="form-label">Chalky Grains (%)</label><input type="number" step="0.1" class="form-input" id="chalky" placeholder="e.g. 8.0"></div>
+          <div class="form-group"><label class="form-label">Immature Grains (%)</label><input type="number" step="0.1" class="form-input" id="immature" placeholder="e.g. 1.5"></div>
+          <button class="btn-primary" onclick="calculateGrade()">Calculate Grade</button>
+          <div id="grade-result"></div>
+          <button class="btn-primary" id="btn-step2-next" onclick="intakeNext(3)" disabled>Next: Save Receipt ›</button>
+          <button class="btn-secondary" onclick="intakeNext(1)">‹ Back</button>
+        </div>
+      </div>
+
+      <!-- Step 3: Summary & Save -->
+      <div id="intake-step-3" class="hidden">
+        <div class="card">
+          <div style="font-size:18px; font-weight:700; margin-bottom:16px;">Receipt Summary</div>
+          <div id="summary-content"></div>
+          <button class="btn-primary" id="btn-save" onclick="saveReceipt()">💾 Save Receipt</button>
+          <button class="btn-secondary" onclick="intakeNext(2)">‹ Back</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- FARMERS PAGE -->
+    <div class="page" id="page-farmers">
+      <div class="header">
+        <h1>Farmers</h1>
+        <p id="farmers-count">0 registered</p>
+      </div>
+      <div style="padding: 12px;">
+        <input type="text" class="form-input" id="farmer-search" placeholder="Search by name, phone, or village..." oninput="searchFarmers()">
+      </div>
+      <div id="farmers-list"></div>
+      <div id="farmer-detail" class="hidden">
+        <div class="card" id="farmer-detail-card"></div>
+        <button class="btn-secondary" onclick="showFarmerList()" style="margin: 0 12px;">‹ Back to List</button>
+      </div>
+    </div>
+
+    <!-- SYNC PAGE -->
+    <div class="page" id="page-sync">
+      <div class="header">
+        <h1>Sync Data</h1>
+        <p id="sync-count">0 records pending</p>
+      </div>
+      <div id="sync-content">
+        <div class="empty-state">
+          <div class="empty-icon">✅</div>
+          <div class="empty-title">All Caught Up!</div>
+          <div class="empty-sub">No pending records to sync.</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- BOTTOM NAV -->
+    <div class="bottom-nav">
+      <div class="nav-item active" onclick="navigate('home')">
+        <span class="nav-icon">🏠</span>
+        <div class="nav-label">Home</div>
+      </div>
+      <div class="nav-item" onclick="navigate('intake')">
+        <span class="nav-icon">📷</span>
+        <div class="nav-label">Intake</div>
+      </div>
+      <div class="nav-item" onclick="navigate('farmers')">
+        <span class="nav-icon">👨‍🌾</span>
+        <div class="nav-label">Farmers</div>
+      </div>
+      <div class="nav-item" onclick="navigate('sync')">
+        <span class="nav-icon">📡</span>
+        <div class="nav-label">Sync</div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+
+  <script src="app.js"></script>
+</body>
+</html>
