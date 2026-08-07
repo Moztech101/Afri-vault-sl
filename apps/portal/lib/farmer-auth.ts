@@ -1,6 +1,6 @@
 const API_URL = process.env.NEXT_PUBLIC_API_URL || 'http://localhost:3001';
 
-export async function farmerRegister(data) {
+export async function farmerRegister(data: any) {
   const res = await fetch(API_URL + '/farmers/register', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -10,7 +10,7 @@ export async function farmerRegister(data) {
   return res.json();
 }
 
-export async function farmerLogin(phoneNumber, pin) {
+export async function farmerLogin(phoneNumber: string, pin: string) {
   const res = await fetch(API_URL + '/farmers/login', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
@@ -20,7 +20,7 @@ export async function farmerLogin(phoneNumber, pin) {
   return res.json();
 }
 
-export async function getFarmerMe(token) {
+export async function getFarmerMe(token: string) {
   const res = await fetch(API_URL + '/farmers/me', {
     headers: { Authorization: 'Bearer ' + token },
   });
@@ -28,7 +28,7 @@ export async function getFarmerMe(token) {
   return res.json();
 }
 
-export async function getFarmerReceipts(token) {
+export async function getFarmerReceipts(token: string) {
   const res = await fetch(API_URL + '/farmers/me/receipts', {
     headers: { Authorization: 'Bearer ' + token },
   });
@@ -36,7 +36,7 @@ export async function getFarmerReceipts(token) {
   return res.json();
 }
 
-export async function getFarmerBalance(token) {
+export async function getFarmerBalance(token: string) {
   const res = await fetch(API_URL + '/farmers/me/balance', {
     headers: { Authorization: 'Bearer ' + token },
   });
@@ -44,11 +44,11 @@ export async function getFarmerBalance(token) {
   return res.json();
 }
 
-export function setFarmerToken(token) {
+export function setFarmerToken(token: string) {
   if (typeof window !== 'undefined') localStorage.setItem('farmer_token', token);
 }
 
-export function getFarmerToken() {
+export function getFarmerToken(): string | null {
   if (typeof window === 'undefined') return null;
   return localStorage.getItem('farmer_token');
 }
