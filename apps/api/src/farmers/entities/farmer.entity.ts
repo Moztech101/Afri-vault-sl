@@ -5,39 +5,39 @@ export class Farmer {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column()
+  @Column({ name: 'first_name' })
   firstName: string;
 
-  @Column()
+  @Column({ name: 'last_name' })
   lastName: string;
 
-  @Column({ unique: true })
+  @Column({ name: 'national_id', unique: true })
   nationalId: string;
 
-  @Column({ unique: true })
+  @Column({ name: 'phone_number', unique: true })
   phoneNumber: string;
 
-  @Column({ nullable: true })
+  @Column({ name: 'email', nullable: true })
   email: string;
 
-  @Column()
+  @Column({ name: 'district' })
   district: string;
 
-  @Column()
+  @Column({ name: 'chiefdom' })
   chiefdom: string;
 
-  @Column()
+  @Column({ name: 'village' })
   village: string;
 
-  @Column({ nullable: true })
+  @Column({ name: 'pin', nullable: true })
   pin: string;
 
   @Column({ name: 'id_card_image', type: 'text', nullable: true })
   idCardImage: string;
 
-  @CreateDateColumn()
+  @CreateDateColumn({ name: 'created_at' })
   createdAt: Date;
 
-  @UpdateDateColumn()
+  @UpdateDateColumn({ name: 'updated_at' })
   updatedAt: Date;
 }
