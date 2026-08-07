@@ -1,10 +1,20 @@
 'use client';
 import React, { createContext, useContext, useState, useEffect } from 'react';
 
-const FarmerContext = createContext({ farmer: null, loading: true, logout: () => {} });
+interface FarmerContextType {
+  farmer: any;
+  loading: boolean;
+  logout: () => void;
+}
 
-export function FarmerAuthProvider({ children }) {
-  const [farmer, setFarmer] = useState(null);
+const FarmerContext = createContext<FarmerContextType>({
+  farmer: null,
+  loading: true,
+  logout: () => {}
+});
+
+export function FarmerAuthProvider({ children }: { children: React.ReactNode }) {
+  const [farmer, setFarmer] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
