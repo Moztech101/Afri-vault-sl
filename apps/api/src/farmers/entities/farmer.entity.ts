@@ -38,7 +38,7 @@ export class Farmer {
   @Column({ nullable: true })
   pin: string;
 
-  @Column({ type: 'text', nullable: true })
+  @Column({ name: 'id_card_image', type: 'text', nullable: true })
   idCardImage: string;
 
   @CreateDateColumn()
