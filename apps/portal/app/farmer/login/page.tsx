@@ -1,57 +1,108 @@
-'use client';
+"use client";
 
-import React, { useState } from 'react';
-import { useRouter } from 'next/navigation';
-import { farmerLogin, setFarmerToken } from '@/lib/farmer-auth';
+import { useState } from "react";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
 
-export default function FarmerLoginPage() {
-  const [phone, setPhone] = useState('');
-  const [pin, setPin] = useState('');
-  const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://agrivault-api-486y.onrender.com";
+
+export default function FarmerLogin() {
   const router = useRouter();
+  const [phoneNumber, setPhoneNumber] = useState("");
+  const [pin, setPin] = useState("");
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState("");
 
-  async function handleSubmit(e: React.FormEvent) {
+  const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError('');
     setLoading(true);
+    setError("");
+
     try {
-      const result = await farmerLogin(phone, pin);
-      setFarmerToken(result.token);
-      router.push('/farmer/dashboard');
+      const res = await fetch(`${API_URL}/farmers/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phoneNumber, pin }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        throw new Error(data.message || "Invalid phone or PIN");
+      }
+
+      // Save token and farmer data
+      localStorage.setItem("farmerToken", data.token);
+      localStorage.setItem("farmerData", JSON.stringify(data.farmer));
+
+      // Redirect to dashboard
+      router.push("/farmer/dashboard");
     } catch (err: any) {
-      setError(err.message || 'Login failed');
+      setError(err.message || "Login failed. Please try again.");
+    } finally {
+      setLoading(false);
     }
-    setLoading(false);
-  }
+  };
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-gradient-to-br from-green-50 to-emerald-100 px-4">
+    <div className="min-h-screen bg-gradient-to-b from-green-50 to-white flex items-center justify-center p-4">
       <div className="bg-white rounded-2xl shadow-xl p-8 w-full max-w-md">
-        <div className="text-center mb-6">
-          <div className="text-4xl mb-2">🌾</div>
-          <h1 className="text-2xl font-bold text-gray-900">Farmer Login</h1>
-          <p className="text-gray-500 text-sm mt-1">Access your stock & receipts</p>
+        <div className="text-center mb-8">
+          <div className="text-4xl mb-4">🌾</div>
+          <h1 className="text-2xl font-bold text-gray-800">Farmer Login</h1>
+          <p className="text-gray-500 mt-2">Access your stock & receipts</p>
         </div>
 
-        {error && <div className="bg-red-50 text-red-700 px-4 py-3 rounded-lg mb-4 text-sm">{error}</div>}
+        {error && (
+          <div className="bg-red-50 border border-red-200 text-red-600 px-4 py-3 rounded-xl mb-6 text-sm">
+            {error}
+          </div>
+        )}
 
-        <form onSubmit={handleSubmit} className="space-y-4">
+        <form onSubmit={handleSubmit} className="space-y-5">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Phone Number</label>
-            <input required type="tel" className="w-full px-4 py-3 border border-gray-200 rounded-lg focus:ring-2 focus:ring-green-500" placeholder="+23277123456" value={phone} onChange={e => setPhone(e.target.value)} />
+            <label className="block text-sm font-medium text-gray-700 mb-2">
+              Phone Number
+            </label>
+            <input
+              type="tel"
+              value={phoneNumber}
+              onChange={(e) => setPhoneNumber(e.target.value)}
+              placeholder="+232XXXXXXXX"
+              className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-green-500"
+              required
+            />
           </div>
+
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">PIN</label>
-            <input required type="password" maxLength={6} className="w-full px-4 py-3 border border-gray-200 rounded-lg focus:ring-2 focus:ring-green-500" placeholder="****" value={pin} onChange={e => setPin(e.target.value.replace(/\D/g, '').slice(0,6))} />
+            <label className="block text-sm font-medium text-gray-700 mb-2">
+              PIN
+            </label>
+            <input
+              type="password"
+              value={pin}
+              onChange={(e) => setPin(e.target.value)}
+              placeholder="Enter your PIN"
+              maxLength={6}
+              className="w-full px-4 py-3 border border-gray-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-green-500"
+              required
+            />
           </div>
-          <button type="submit" disabled={loading} className="w-full bg-green-600 hover:bg-green-700 text-white font-semibold py-3 rounded-lg transition-colors disabled:opacity-50">
-            {loading ? 'Signing in...' : 'Sign In'}
+
+          <button
+            type="submit"
+            disabled={loading}
+            className="w-full bg-green-600 text-white py-3 rounded-xl font-semibold hover:bg-green-700 transition disabled:opacity-50"
+          >
+            {loading ? "Signing in..." : "Sign In"}
           </button>
         </form>
 
-        <p className="text-center text-sm text-gray-500 mt-4">
-          New farmer? <a href="/farmer/register" className="text-green-600 font-medium">Register here</a>
+        <p className="text-center mt-6 text-sm text-gray-500">
+          New farmer?{" "}
+          <Link href="/farmer/register" className="text-green-600 font-medium hover:underline">
+            Register here
+          </Link>
         </p>
       </div>
     </div>
