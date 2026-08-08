@@ -1,24 +1,35 @@
 import { Module } from '@nestjs/common';
-import { ConfigModule } from '@nestjs/config';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { DatabaseConfig } from './database/database.config';
+import { ConfigModule } from '@nestjs/config';
+
+// Existing modules
 import { FarmersModule } from './farmers/farmers.module';
+
+// New modules
+import { IntakeReceiptsModule } from './intake-receipts/intake-receipts.module';
+import { PricesModule } from './prices/prices.module';
 import { WarehousesModule } from './warehouses/warehouses.module';
-import { IntakeModule } from './intake/intake.module';
-import { MarketplaceModule } from './marketplace/marketplace.module';
-import { AdminModule } from './admin/admin.module';
-import { MomoModule } from './momo/momo.module';
+
+// Entities
+import { Farmer } from './farmers/entities/farmer.entity';
+import { IntakeReceipt } from './intake-receipts/entities/intake-receipt.entity';
+import { Price } from './prices/entities/price.entity';
+import { Warehouse } from './warehouses/entities/warehouse.entity';
 
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true }),
-    TypeOrmModule.forRootAsync({ useClass: DatabaseConfig }),
+    TypeOrmModule.forRoot({
+      type: 'postgres',
+      url: process.env.DATABASE_URL,
+      entities: [Farmer, IntakeReceipt, Price, Warehouse],
+      synchronize: true,
+      ssl: { rejectUnauthorized: false },
+    }),
     FarmersModule,
+    IntakeReceiptsModule,
+    PricesModule,
     WarehousesModule,
-    IntakeModule,
-    MarketplaceModule,
-    AdminModule,
-    MomoModule,
   ],
 })
 export class AppModule {}
