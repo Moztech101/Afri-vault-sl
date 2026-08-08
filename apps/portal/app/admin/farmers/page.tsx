@@ -12,10 +12,7 @@ export default function AdminFarmers() {
   useEffect(() => {
     fetch(`${API_URL}/farmers`)
       .then((r) => r.json())
-      .then((data) => {
-        setFarmers(Array.isArray(data) ? data : []);
-        setLoading(false);
-      })
+      .then((data) => { setFarmers(Array.isArray(data) ? data : []); setLoading(false); })
       .catch(() => setLoading(false));
   }, []);
 
@@ -23,9 +20,7 @@ export default function AdminFarmers() {
     `${f.firstName} ${f.lastName} ${f.phoneNumber} ${f.nationalId}`.toLowerCase().includes(search.toLowerCase())
   );
 
-  if (loading) {
-    return <div className="flex justify-center p-12"><div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-600"></div></div>;
-  }
+  if (loading) return <div className="flex justify-center p-12"><div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-600"></div></div>;
 
   return (
     <div>
@@ -46,7 +41,6 @@ export default function AdminFarmers() {
               <th className="px-6 py-4 text-sm font-semibold text-gray-600">National ID</th>
               <th className="px-6 py-4 text-sm font-semibold text-gray-600">District</th>
               <th className="px-6 py-4 text-sm font-semibold text-gray-600">Village</th>
-              <th className="px-6 py-4 text-sm font-semibold text-gray-600">Registered</th>
             </tr>
           </thead>
           <tbody>
@@ -57,7 +51,6 @@ export default function AdminFarmers() {
                 <td className="px-6 py-4">{farmer.nationalId}</td>
                 <td className="px-6 py-4">{farmer.district}</td>
                 <td className="px-6 py-4">{farmer.village}</td>
-                <td className="px-6 py-4 text-sm text-gray-500">{new Date(farmer.createdAt).toLocaleDateString()}</td>
               </tr>
             ))}
           </tbody>

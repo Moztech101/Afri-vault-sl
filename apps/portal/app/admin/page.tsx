@@ -19,22 +19,16 @@ export default function AdminDashboard() {
           fetch(`${API_URL}/farmers`),
           fetch(`${API_URL}/warehouses`),
         ]);
-
         const receiptsData = await receiptsRes.json().catch(() => ({}));
         const farmersData = await farmersRes.json().catch(() => []);
         const warehousesData = await warehousesRes.json().catch(() => []);
-
         setStats(receiptsData);
         setFarmersCount(farmersData.length || 0);
         setReceiptsCount(receiptsData.total_receipts || 0);
         setWarehousesCount(warehousesData.length || 0);
-      } catch (err) {
-        console.error("Failed to load stats", err);
-      } finally {
-        setLoading(false);
-      }
+      } catch (err) { console.error("Failed to load stats", err); }
+      finally { setLoading(false); }
     };
-
     fetchStats();
   }, []);
 
@@ -48,13 +42,7 @@ export default function AdminDashboard() {
     { label: "Warehouses", value: warehousesCount, icon: "🏭", color: "bg-orange-500" },
   ];
 
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-600"></div>
-      </div>
-    );
-  }
+  if (loading) return <div className="flex items-center justify-center h-64"><div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-600"></div></div>;
 
   return (
     <div>
@@ -62,9 +50,7 @@ export default function AdminDashboard() {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {cards.map((card) => (
           <div key={card.label} className="bg-white rounded-xl shadow p-6">
-            <div className={`${card.color} w-12 h-12 rounded-lg flex items-center justify-center text-2xl mb-4`}>
-              {card.icon}
-            </div>
+            <div className={`${card.color} w-12 h-12 rounded-lg flex items-center justify-center text-2xl mb-4`}>{card.icon}</div>
             <p className="text-gray-500 text-sm">{card.label}</p>
             <p className="text-2xl font-bold text-gray-800">{card.value.toLocaleString()}</p>
           </div>
