@@ -3,9 +3,28 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { SmsLog } from './entities/sms-log.entity';
 
+// Dynamic import for Africa's Talking
+let africasTalking: any = null;
+
 @Injectable()
 export class SmsService {
   constructor(@InjectRepository(SmsLog) private readonly repo: Repository<SmsLog>) {}
+
+  private getAT() {
+    if (!africasTalking) {
+      try {
+        const AT = require('africastalking');
+        africasTalking = AT({
+          apiKey: process.env.AT_API_KEY,
+          username: process.env.AT_USERNAME || 'sandbox',
+        });
+      } catch (e) {
+        console.log('Africa\'s Talking SDK not available:', e.message);
+        return null;
+      }
+    }
+    return africasTalking;
+  }
 
   async sendSms(farmerId: string, phoneNumber: string, message: string) {
     // Step 1: Log the SMS
@@ -17,53 +36,34 @@ export class SmsService {
     const logId = insertResult[0].id;
 
     // Step 2: Check credentials
-    const username = process.env.AT_USERNAME || 'sandbox';
     const apiKey = process.env.AT_API_KEY;
-
     if (!apiKey || apiKey.length < 10) {
       await this.repo.query(
         `UPDATE sms_logs SET status = 'simulated', error_message = $1 WHERE id = $2`,
         ['AT_API_KEY not set', logId]
       );
-      return { success: true, message: 'Simulated' };
+      return { success: true, message: 'Simulated (no API key)' };
     }
 
-    // Step 3: Try LIVE API endpoint (sandbox username works on live endpoint too)
+    // Step 3: Try sending via Africa's Talking SDK
+    const at = this.getAT();
+    if (!at) {
+      await this.repo.query(
+        `UPDATE sms_logs SET status = 'simulated', error_message = $1 WHERE id = $2`,
+        ['Africa\'s Talking SDK not available', logId]
+      );
+      return { success: true, message: 'Simulated (SDK not available)' };
+    }
+
     try {
-      const response = await fetch('https://api.africastalking.com/version1/messaging', {
-        method: 'POST',
-        headers: {
-          'apiKey': apiKey,
-          'Content-Type': 'application/x-www-form-urlencoded',
-          'Accept': 'application/json',
-        },
-        body: new URLSearchParams({
-          username: username,
-          to: phoneNumber,
-          message: message,
-        }).toString(),
+      const sms = at.SMS;
+      const result = await sms.send({
+        to: [phoneNumber],
+        message: message,
+        from: 'AgriVault',
       });
 
-      const responseText = await response.text();
-      
-      // Log the raw response for debugging
-      await this.repo.query(
-        `UPDATE sms_logs SET error_message = $1 WHERE id = $2`,
-        [`Raw: ${responseText.substring(0, 300)}`, logId]
-      );
-
-      let result: any = {};
-      try {
-        result = JSON.parse(responseText);
-      } catch (e) {
-        await this.repo.query(
-          `UPDATE sms_logs SET status = 'failed', error_message = $1 WHERE id = $2`,
-          [`Not JSON: ${responseText.substring(0, 200)}`, logId]
-        );
-        return { success: false, error: responseText.substring(0, 100) };
-      }
-
-      if (result.SMSMessageData && result.SMSMessageData.Recipients) {
+      if (result && result.SMSMessageData && result.SMSMessageData.Recipients) {
         const recipient = result.SMSMessageData.Recipients[0];
         if (recipient.status === 'Success') {
           await this.repo.query(
@@ -74,22 +74,21 @@ export class SmsService {
         } else {
           await this.repo.query(
             `UPDATE sms_logs SET status = 'failed', error_message = $1 WHERE id = $2`,
-            [`AT: ${recipient.status}`, logId]
+            [recipient.status, logId]
           );
           return { success: false, error: recipient.status };
         }
       } else {
-        const err = result.message || JSON.stringify(result);
         await this.repo.query(
           `UPDATE sms_logs SET status = 'failed', error_message = $1 WHERE id = $2`,
-          [`AT Error: ${err}`, logId]
+          [JSON.stringify(result), logId]
         );
-        return { success: false, error: err };
+        return { success: false, error: JSON.stringify(result) };
       }
     } catch (error: any) {
       await this.repo.query(
         `UPDATE sms_logs SET status = 'failed', error_message = $1 WHERE id = $2`,
-        [`Exception: ${error.message}`, logId]
+        [error.message, logId]
       );
       return { success: false, error: error.message };
     }
