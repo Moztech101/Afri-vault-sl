@@ -27,6 +27,7 @@ export class IntakeReceiptsService {
     const grossValue = netWeight * dto.pricePerKg;
     const advance = dto.advanceAmount || 0;
     const receiptNumber = 'AGR-' + Date.now() + '-' + Math.floor(Math.random() * 1000);
+    const qrCodeUrl = `https://api.qrserver.com/v1/create-qr-code/?size=200x200&data=https://afri-vault-sl-portal.vercel.app/verify/${receiptNumber}`;
     const receipt = this.repo.create({
       farmerId: dto.farmerId, warehouseId: dto.warehouseId, cropType: dto.cropType,
       variety: dto.variety || null, grade: dto.grade || null, bagsCount: dto.bagsCount,
@@ -34,7 +35,7 @@ export class IntakeReceiptsService {
       netWeightKg: netWeight, moistureContent: dto.moistureContent || null,
       pricePerKg: dto.pricePerKg, grossValue: grossValue,
       advanceAmount: advance, balanceAmount: grossValue - advance,
-      receiptNumber: receiptNumber, qualityNotes: dto.qualityNotes || null,
+      receiptNumber: receiptNumber, qrCodeUrl: qrCodeUrl, qualityNotes: dto.qualityNotes || null,
     } as any);
     return this.repo.save(receipt);
   }
