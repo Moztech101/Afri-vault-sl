@@ -1,4 +1,4 @@
-
+import { PaymentsModule } from './payments/payments.module';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { ConfigModule } from '@nestjs/config';
@@ -23,6 +23,7 @@ import { Warehouse } from './warehouses/entities/warehouse.entity';
     }),
     FarmersModule,
     IntakeReceiptsModule,
+    PaymentsModule,
     PricesModule,
     WarehousesModule,
   ],
