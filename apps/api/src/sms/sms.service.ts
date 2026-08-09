@@ -8,33 +8,29 @@ export class SmsService {
   constructor(@InjectRepository(SmsLog) private readonly repo: Repository<SmsLog>) {}
 
   async sendSms(farmerId: string, phoneNumber: string, message: string) {
-    // Step 1: Log the SMS
-    const log = this.repo.create({
-      farmerId,
-      phoneNumber,
-      message,
-      status: 'pending',
-    } as any);
-    await this.repo.save(log);
+    // Step 1: Insert the SMS log using raw SQL to get the ID back
+    const insertResult = await this.repo.query(
+      `INSERT INTO sms_logs (farmer_id, phone_number, message, status) 
+       VALUES ($1, $2, $3, 'pending') RETURNING id`,
+      [farmerId, phoneNumber, message]
+    );
+    const logId = insertResult[0].id;
 
     // Step 2: Try to send (placeholder for real SMS API)
-    // When you get Africa's Talking or Twilio API keys, replace this section:
     try {
-      // TODO: Replace with real SMS API call
-      // Example with Africa's Talking:
-      // await this.sendViaAfricasTalking(phoneNumber, message);
+      // TODO: Replace with real SMS API call when you get Africa's Talking or Twilio keys
       
-      // For now, mark as "simulated" (ready for real API)
+      // For now, mark as "simulated"
       await this.repo.query(
         `UPDATE sms_logs SET status = 'simulated', sent_at = NOW() WHERE id = $1`,
-        [log.id]
+        [logId]
       );
       
       return { success: true, message: 'SMS logged (simulated - add API key for real sending)' };
     } catch (error: any) {
       await this.repo.query(
         `UPDATE sms_logs SET status = 'failed', error_message = $1 WHERE id = $2`,
-        [error.message, log.id]
+        [error.message, logId]
       );
       return { success: false, error: error.message };
     }
@@ -50,13 +46,4 @@ export class SmsService {
   async getAllLogs() {
     return this.repo.query(`SELECT * FROM sms_logs ORDER BY created_at DESC LIMIT 100`);
   }
-
-  // When ready, uncomment and configure:
-  /*
-  private async sendViaAfricasTalking(phone: string, message: string) {
-    const username = process.env.AT_USERNAME;
-    const apiKey = process.env.AT_API_KEY;
-    // Africa's Talking API call here
-  }
-  */
 }
