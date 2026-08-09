@@ -21,4 +21,5 @@ export class IntakeReceipt {
   @Column({ name: 'quality_notes', type: 'text', nullable: true }) qualityNotes: string;
   @Column({ name: 'created_by', nullable: true }) createdBy: string;
   @CreateDateColumn({ name: 'created_at' }) createdAt: Date;
+  @Column({ name: 'qr_code_url', nullable: true }) qrCodeUrl: string;
 }
