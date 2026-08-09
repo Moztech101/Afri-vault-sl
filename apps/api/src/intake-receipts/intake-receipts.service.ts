@@ -44,4 +44,7 @@ export class IntakeReceiptsService {
     const result = await this.repo.query(`SELECT COUNT(*) as total_receipts, COALESCE(SUM(net_weight_kg),0) as total_stock_kg, COALESCE(SUM(gross_value),0) as total_value, COALESCE(SUM(advance_amount),0) as total_paid, COALESCE(SUM(balance_amount),0) as total_balance FROM intake_receipts`);
     return result[0];
   }
+  async findByReceiptNumber(receiptNumber: string) {
+    return this.repo.findOne({ where: { receiptNumber } as any });
+  }
 }
