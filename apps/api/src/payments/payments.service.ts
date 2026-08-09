@@ -9,15 +9,15 @@ export class PaymentsService {
   constructor(@InjectRepository(Payment) private readonly repo: Repository<Payment>) {}
 
   async findAll() {
-    return this.repo.find({ order: { createdAt: 'DESC' } });
+    return this.repo.query(`SELECT * FROM payments ORDER BY created_at DESC`);
   }
 
   async findByFarmer(farmerId: string) {
-    return this.repo.find({ where: { farmerId } as any, order: { createdAt: 'DESC' } });
+    return this.repo.query(`SELECT * FROM payments WHERE farmer_id = $1 ORDER BY created_at DESC`, [farmerId]);
   }
 
   async findByReceipt(receiptId: string) {
-    return this.repo.find({ where: { receiptId } as any, order: { createdAt: 'DESC' } });
+    return this.repo.query(`SELECT * FROM payments WHERE receipt_id = $1 ORDER BY created_at DESC`, [receiptId]);
   }
 
   async getTotalPaidByFarmer(farmerId: string) {
@@ -29,14 +29,18 @@ export class PaymentsService {
   }
 
   async create(dto: CreatePaymentDto) {
-    const payment = this.repo.create({
-      farmerId: dto.farmerId,
-      receiptId: dto.receiptId || null,
-      amountPaid: dto.amountPaid,
-      paymentMethod: dto.paymentMethod || 'Cash',
-      processedBy: dto.processedBy || null,
-      notes: dto.notes || null,
-    } as any);
-    return this.repo.save(payment);
+    const result = await this.repo.query(
+      `INSERT INTO payments (farmer_id, receipt_id, amount_paid, payment_method, processed_by, notes) 
+       VALUES ($1, $2, $3, $4, $5, $6) RETURNING *`,
+      [
+        dto.farmerId,
+        dto.receiptId || null,
+        dto.amountPaid,
+        dto.paymentMethod || 'Cash',
+        dto.processedBy || null,
+        dto.notes || null
+      ]
+    );
+    return result[0];
   }
 }
