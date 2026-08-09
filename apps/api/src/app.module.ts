@@ -18,7 +18,7 @@ import { Warehouse } from './warehouses/entities/warehouse.entity';
       type: 'postgres',
       url: process.env.DATABASE_URL,
       entities: [Farmer, IntakeReceipt, Price, Warehouse],
-      synchronize: true,
+      synchronize: false,
       ssl: { rejectUnauthorized: false },
     }),
     FarmersModule,
