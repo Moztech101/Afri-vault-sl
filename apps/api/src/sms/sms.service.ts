@@ -16,21 +16,20 @@ export class SmsService {
     );
     const logId = insertResult[0].id;
 
-    // Step 2: Send via Africa's Talking
-    try {
-      const username = process.env.AT_USERNAME || 'sandbox';
-      const apiKey = process.env.AT_API_KEY;
-      
-      if (!apiKey || apiKey === 'your_api_key_here') {
-        // No API key configured - simulate
-        await this.repo.query(
-          `UPDATE sms_logs SET status = 'simulated', sent_at = NOW() WHERE id = $1`,
-          [logId]
-        );
-        return { success: true, message: 'SMS simulated (add AT_API_KEY to Render for real sending)' };
-      }
+    // Step 2: Check if API credentials are configured
+    const username = process.env.AT_USERNAME || 'sandbox';
+    const apiKey = process.env.AT_API_KEY;
 
-      // Real Africa's Talking API call
+    if (!apiKey || apiKey === 'your_api_key_here' || apiKey.length < 10) {
+      await this.repo.query(
+        `UPDATE sms_logs SET status = 'simulated', error_message = $1 WHERE id = $2`,
+        ['AT_API_KEY not configured on Render', logId]
+      );
+      return { success: true, message: 'SMS simulated (configure AT_API_KEY on Render)' };
+    }
+
+    // Step 3: Try to send via Africa's Talking
+    try {
       const response = await fetch('https://api.africastalking.com/version1/messaging', {
         method: 'POST',
         headers: {
@@ -42,12 +41,23 @@ export class SmsService {
           username: username,
           to: phoneNumber,
           message: message,
-          from: 'AgriVault',
         }).toString(),
       });
 
-      const result = await response.json();
+      const responseText = await response.text();
+      let result: any = {};
       
+      try {
+        result = JSON.parse(responseText);
+      } catch (e) {
+        // API returned HTML error page
+        await this.repo.query(
+          `UPDATE sms_logs SET status = 'failed', error_message = $1 WHERE id = $2`,
+          [`API Error: ${responseText.substring(0, 200)}`, logId]
+        );
+        return { success: false, error: `API returned non-JSON: ${responseText.substring(0, 100)}` };
+      }
+
       if (response.ok && result.SMSMessageData && result.SMSMessageData.Recipients && result.SMSMessageData.Recipients.length > 0) {
         const recipient = result.SMSMessageData.Recipients[0];
         if (recipient.status === 'Success') {
@@ -55,7 +65,7 @@ export class SmsService {
             `UPDATE sms_logs SET status = 'sent', sent_at = NOW() WHERE id = $1`,
             [logId]
           );
-          return { success: true, message: 'SMS sent successfully!' };
+          return { success: true, message: 'SMS sent!' };
         } else {
           await this.repo.query(
             `UPDATE sms_logs SET status = 'failed', error_message = $1 WHERE id = $2`,
@@ -64,7 +74,12 @@ export class SmsService {
           return { success: false, error: recipient.status };
         }
       } else {
-        throw new Error(result.message || 'Unknown error');
+        const errorMsg = result.message || result.error || 'Unknown API error';
+        await this.repo.query(
+          `UPDATE sms_logs SET status = 'failed', error_message = $1 WHERE id = $2`,
+          [errorMsg, logId]
+        );
+        return { success: false, error: errorMsg };
       }
     } catch (error: any) {
       await this.repo.query(
