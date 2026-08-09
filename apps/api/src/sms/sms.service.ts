@@ -8,7 +8,7 @@ export class SmsService {
   constructor(@InjectRepository(SmsLog) private readonly repo: Repository<SmsLog>) {}
 
   async sendSms(farmerId: string, phoneNumber: string, message: string) {
-    // Step 1: Insert the SMS log using raw SQL to get the ID back
+    // Step 1: Log the SMS
     const insertResult = await this.repo.query(
       `INSERT INTO sms_logs (farmer_id, phone_number, message, status) 
        VALUES ($1, $2, $3, 'pending') RETURNING id`,
@@ -16,17 +16,56 @@ export class SmsService {
     );
     const logId = insertResult[0].id;
 
-    // Step 2: Try to send (placeholder for real SMS API)
+    // Step 2: Send via Africa's Talking
     try {
-      // TODO: Replace with real SMS API call when you get Africa's Talking or Twilio keys
+      const username = process.env.AT_USERNAME || 'sandbox';
+      const apiKey = process.env.AT_API_KEY;
       
-      // For now, mark as "simulated"
-      await this.repo.query(
-        `UPDATE sms_logs SET status = 'simulated', sent_at = NOW() WHERE id = $1`,
-        [logId]
-      );
+      if (!apiKey || apiKey === 'your_api_key_here') {
+        // No API key configured - simulate
+        await this.repo.query(
+          `UPDATE sms_logs SET status = 'simulated', sent_at = NOW() WHERE id = $1`,
+          [logId]
+        );
+        return { success: true, message: 'SMS simulated (add AT_API_KEY to Render for real sending)' };
+      }
+
+      // Real Africa's Talking API call
+      const response = await fetch('https://api.africastalking.com/version1/messaging', {
+        method: 'POST',
+        headers: {
+          'apiKey': apiKey,
+          'Content-Type': 'application/x-www-form-urlencoded',
+          'Accept': 'application/json',
+        },
+        body: new URLSearchParams({
+          username: username,
+          to: phoneNumber,
+          message: message,
+          from: 'AgriVault',
+        }).toString(),
+      });
+
+      const result = await response.json();
       
-      return { success: true, message: 'SMS logged (simulated - add API key for real sending)' };
+      if (response.ok && result.SMSMessageData && result.SMSMessageData.Recipients && result.SMSMessageData.Recipients.length > 0) {
+        const recipient = result.SMSMessageData.Recipients[0];
+        if (recipient.status === 'Success') {
+          await this.repo.query(
+            `UPDATE sms_logs SET status = 'sent', sent_at = NOW() WHERE id = $1`,
+            [logId]
+          );
+          return { success: true, message: 'SMS sent successfully!' };
+        } else {
+          await this.repo.query(
+            `UPDATE sms_logs SET status = 'failed', error_message = $1 WHERE id = $2`,
+            [recipient.status, logId]
+          );
+          return { success: false, error: recipient.status };
+        }
+      } else {
+        throw new Error(result.message || 'Unknown error');
+      }
     } catch (error: any) {
       await this.repo.query(
         `UPDATE sms_logs SET status = 'failed', error_message = $1 WHERE id = $2`,
