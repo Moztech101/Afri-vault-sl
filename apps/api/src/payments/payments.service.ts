@@ -2,11 +2,17 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Payment } from './entities/payment.entity';
+import { Farmer } from '../farmers/entities/farmer.entity';
 import { CreatePaymentDto } from './dto/create-payment.dto';
+import { SmsService } from '../sms/sms.service';
 
 @Injectable()
 export class PaymentsService {
-  constructor(@InjectRepository(Payment) private readonly repo: Repository<Payment>) {}
+  constructor(
+    @InjectRepository(Payment) private readonly repo: Repository<Payment>,
+    @InjectRepository(Farmer) private readonly farmerRepo: Repository<Farmer>,
+    private readonly smsService: SmsService,
+  ) {}
 
   async findAll() {
     return this.repo.query(`SELECT * FROM payments ORDER BY created_at DESC`);
@@ -41,6 +47,18 @@ export class PaymentsService {
         dto.notes || null
       ]
     );
-    return result[0];
+    const saved = result[0];
+
+    // Send SMS notification
+    try {
+      const farmer = await this.farmerRepo.findOne({ where: { id: dto.farmerId } as any });
+      if (farmer && farmer.phoneNumber) {
+        const totalPaid = await this.getTotalPaidByFarmer(dto.farmerId);
+        const smsMessage = `AgriVault: You received Le ${dto.amountPaid.toLocaleString()} via ${dto.paymentMethod || 'Cash'}. Total paid: Le ${Number(totalPaid).toLocaleString()}. Thank you!`;
+        this.smsService.sendSms(dto.farmerId, farmer.phoneNumber, smsMessage).catch(() => {});
+      }
+    } catch (e) { /* ignore SMS errors */ }
+
+    return saved;
   }
 }
