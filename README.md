@@ -1,3 +1,4 @@
+<!-- trigger -->
 # 🌾 AgriVault SL
 
 **Agricultural Warehouse Management & Collateralized Marketplace Platform**
