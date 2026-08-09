@@ -10,9 +10,10 @@ const navItems = [
   { href: "/admin/warehouses", label: "Warehouses", icon: "🏭" },
   { href: "/admin/receipts", label: "Receipts", icon: "📋" },
   { href: "/admin/receipts/new", label: "New Receipt", icon: "➕" },
-  { href: "/admin/prices", label: "Price Board", icon: "💰" },
   { href: "/admin/payments", label: "Payments", icon: "💵" },
-  { href: "/admin/payments/new", label: "Record Payment", icon: "➕" },
+  { href: "/admin/payments/new", label: "Record Payment", icon: "💰" },
+  { href: "/admin/prices", label: "Price Board", icon: "💎" },
+  { href: "/admin/sms", label: "SMS Logs", icon: "📱" },
   { href: "/", label: "Back to Portal", icon: "🏠" },
 ];
 
