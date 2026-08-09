@@ -1,4 +1,3 @@
-
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
@@ -10,7 +9,7 @@ export class IntakeReceiptsService {
   constructor(@InjectRepository(IntakeReceipt) private readonly repo: Repository<IntakeReceipt>) {}
 
   async findAll() {
-    return this.repo.find({ relations: ['farmer'], order: { createdAt: 'DESC' } });
+    return this.repo.find({ order: { createdAt: 'DESC' } });
   }
 
   async findByFarmer(farmerId: string) {
@@ -18,7 +17,7 @@ export class IntakeReceiptsService {
   }
 
   async findOne(id: string) {
-    const r = await this.repo.findOne({ where: { id } as any, relations: ['farmer'] });
+    const r = await this.repo.findOne({ where: { id } as any });
     if (!r) throw new NotFoundException('Receipt not found');
     return r;
   }
@@ -41,7 +40,7 @@ export class IntakeReceiptsService {
   }
 
   async getStats() {
-    const result = await this.repo.query("SELECT COUNT(*) as total_receipts, COALESCE(SUM(net_weight_kg),0) as total_stock_kg, COALESCE(SUM(gross_value),0) as total_value, COALESCE(SUM(advance_amount),0) as total_paid, COALESCE(SUM(balance_amount),0) as total_balance FROM intake_receipts");
+    const result = await this.repo.query(`SELECT COUNT(*) as total_receipts, COALESCE(SUM(net_weight_kg),0) as total_stock_kg, COALESCE(SUM(gross_value),0) as total_value, COALESCE(SUM(advance_amount),0) as total_paid, COALESCE(SUM(balance_amount),0) as total_balance FROM intake_receipts`);
     return result[0];
   }
 }
