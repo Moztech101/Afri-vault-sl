@@ -16,19 +16,19 @@ export class SmsService {
     );
     const logId = insertResult[0].id;
 
-    // Step 2: Check if API credentials are configured
+    // Step 2: Check credentials
     const username = process.env.AT_USERNAME || 'sandbox';
     const apiKey = process.env.AT_API_KEY;
 
-    if (!apiKey || apiKey === 'your_api_key_here' || apiKey.length < 10) {
+    if (!apiKey || apiKey.length < 10) {
       await this.repo.query(
         `UPDATE sms_logs SET status = 'simulated', error_message = $1 WHERE id = $2`,
-        ['AT_API_KEY not configured on Render', logId]
+        ['AT_API_KEY not set', logId]
       );
-      return { success: true, message: 'SMS simulated (configure AT_API_KEY on Render)' };
+      return { success: true, message: 'Simulated' };
     }
 
-    // Step 3: Try to send via Africa's Talking
+    // Step 3: Try LIVE API endpoint (sandbox username works on live endpoint too)
     try {
       const response = await fetch('https://api.africastalking.com/version1/messaging', {
         method: 'POST',
@@ -45,46 +45,51 @@ export class SmsService {
       });
 
       const responseText = await response.text();
-      let result: any = {};
       
+      // Log the raw response for debugging
+      await this.repo.query(
+        `UPDATE sms_logs SET error_message = $1 WHERE id = $2`,
+        [`Raw: ${responseText.substring(0, 300)}`, logId]
+      );
+
+      let result: any = {};
       try {
         result = JSON.parse(responseText);
       } catch (e) {
-        // API returned HTML error page
         await this.repo.query(
           `UPDATE sms_logs SET status = 'failed', error_message = $1 WHERE id = $2`,
-          [`API Error: ${responseText.substring(0, 200)}`, logId]
+          [`Not JSON: ${responseText.substring(0, 200)}`, logId]
         );
-        return { success: false, error: `API returned non-JSON: ${responseText.substring(0, 100)}` };
+        return { success: false, error: responseText.substring(0, 100) };
       }
 
-      if (response.ok && result.SMSMessageData && result.SMSMessageData.Recipients && result.SMSMessageData.Recipients.length > 0) {
+      if (result.SMSMessageData && result.SMSMessageData.Recipients) {
         const recipient = result.SMSMessageData.Recipients[0];
         if (recipient.status === 'Success') {
           await this.repo.query(
-            `UPDATE sms_logs SET status = 'sent', sent_at = NOW() WHERE id = $1`,
+            `UPDATE sms_logs SET status = 'sent', sent_at = NOW(), error_message = NULL WHERE id = $1`,
             [logId]
           );
           return { success: true, message: 'SMS sent!' };
         } else {
           await this.repo.query(
             `UPDATE sms_logs SET status = 'failed', error_message = $1 WHERE id = $2`,
-            [recipient.status, logId]
+            [`AT: ${recipient.status}`, logId]
           );
           return { success: false, error: recipient.status };
         }
       } else {
-        const errorMsg = result.message || result.error || 'Unknown API error';
+        const err = result.message || JSON.stringify(result);
         await this.repo.query(
           `UPDATE sms_logs SET status = 'failed', error_message = $1 WHERE id = $2`,
-          [errorMsg, logId]
+          [`AT Error: ${err}`, logId]
         );
-        return { success: false, error: errorMsg };
+        return { success: false, error: err };
       }
     } catch (error: any) {
       await this.repo.query(
         `UPDATE sms_logs SET status = 'failed', error_message = $1 WHERE id = $2`,
-        [error.message, logId]
+        [`Exception: ${error.message}`, logId]
       );
       return { success: false, error: error.message };
     }
