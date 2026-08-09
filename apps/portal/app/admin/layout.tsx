@@ -11,6 +11,8 @@ const navItems = [
   { href: "/admin/receipts", label: "Receipts", icon: "📋" },
   { href: "/admin/receipts/new", label: "New Receipt", icon: "➕" },
   { href: "/admin/prices", label: "Price Board", icon: "💰" },
+  { href: "/admin/payments", label: "Payments", icon: "💵" },
+  { href: "/admin/payments/new", label: "Record Payment", icon: "➕" },
   { href: "/", label: "Back to Portal", icon: "🏠" },
 ];
 
