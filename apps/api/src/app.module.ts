@@ -1,3 +1,4 @@
+import { SmsModule } from './sms/sms.module';
 import { PaymentsModule } from './payments/payments.module';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -26,6 +27,7 @@ import { Warehouse } from './warehouses/entities/warehouse.entity';
     PaymentsModule,
     PricesModule,
     WarehousesModule,
+    SmsModule,
   ],
 })
 export class AppModule {}
