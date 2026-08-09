@@ -25,6 +25,7 @@ export default function AdminReceipts() {
           <thead className="bg-gray-50">
             <tr>
               <th className="px-4 py-3 font-semibold text-gray-600">Receipt #</th>
+              <th className="px-4 py-3 font-semibold text-gray-600">QR</th>
               <th className="px-4 py-3 font-semibold text-gray-600">Farmer</th>
               <th className="px-4 py-3 font-semibold text-gray-600">Crop</th>
               <th className="px-4 py-3 font-semibold text-gray-600">Net (kg)</th>
@@ -37,6 +38,7 @@ export default function AdminReceipts() {
             {receipts.map((r) => (
               <tr key={r.id} className="border-t hover:bg-gray-50">
                 <td className="px-4 py-3 font-mono text-xs">{r.receiptNumber}</td>
+                <td className="px-4 py-3">{r.qrCodeUrl && <img src={r.qrCodeUrl} alt="QR" className="w-12 h-12" />}</td>
                 <td className="px-4 py-3">{r.farmer?.firstName} {r.farmer?.lastName}</td>
                 <td className="px-4 py-3">{r.cropType}</td>
                 <td className="px-4 py-3">{Number(r.netWeightKg).toFixed(2)}</td>
