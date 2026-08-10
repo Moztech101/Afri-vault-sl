@@ -16,82 +16,53 @@ export class SmsService {
     );
     const logId = insertResult[0].id;
 
-    // Step 2: Check credentials
-    const username = process.env.AT_USERNAME || 'sandbox';
-    const apiKey = process.env.AT_API_KEY;
+    // Step 2: Check Termii credentials
+    const apiKey = process.env.TERMII_API_KEY;
+    const senderId = process.env.TERMII_SENDER_ID;
 
     if (!apiKey || apiKey.length < 10) {
       await this.repo.query(
         `UPDATE sms_logs SET status = 'simulated', error_message = $1 WHERE id = $2`,
-        ['AT_API_KEY not set', logId]
+        ['TERMII_API_KEY not set on Render', logId]
       );
-      return { success: true, message: 'Simulated' };
+      return { success: true, message: 'SMS simulated (add Termii API key)' };
     }
 
-    // Step 3: Use Basic Auth (Base64 username:apiKey) - Africa's Talking standard
+    // Step 3: Send via Termii API
     try {
-      const auth = Buffer.from(`${username}:${apiKey}`).toString('base64');
-      
-      const response = await fetch('https://api.africastalking.com/version1/messaging', {
+      const response = await fetch('https://api.ng.termii.com/api/sms/send', {
         method: 'POST',
-        headers: {
-          'Authorization': `Basic ${auth}`,
-          'Content-Type': 'application/x-www-form-urlencoded',
-          'Accept': 'application/json',
-        },
-        body: new URLSearchParams({
-          username: username,
-          to: phoneNumber,
-          message: message,
-        }).toString(),
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          api_key: apiKey,
+          to: phoneNumber.replace('+', ''),
+          from: senderId || 'AgriVault',
+          sms: message,
+          type: 'plain',
+          channel: 'generic',
+        }),
       });
 
-      const responseText = await response.text();
-      
-      // Save raw response for debugging
-      await this.repo.query(
-        `UPDATE sms_logs SET error_message = $1 WHERE id = $2`,
-        [`RAW: ${responseText.substring(0, 250)}`, logId]
-      );
+      const result = await response.json();
 
-      let result: any = {};
-      try {
-        result = JSON.parse(responseText);
-      } catch (e) {
+      if (response.ok && (result.message_id || result.status === 'ok')) {
         await this.repo.query(
-          `UPDATE sms_logs SET status = 'failed' WHERE id = $1`,
+          `UPDATE sms_logs SET status = 'sent', sent_at = NOW(), error_message = NULL WHERE id = $1`,
           [logId]
         );
-        return { success: false, error: responseText.substring(0, 100) };
-      }
-
-      if (result.SMSMessageData && result.SMSMessageData.Recipients) {
-        const recipient = result.SMSMessageData.Recipients[0];
-        if (recipient.status === 'Success') {
-          await this.repo.query(
-            `UPDATE sms_logs SET status = 'sent', sent_at = NOW(), error_message = NULL WHERE id = $1`,
-            [logId]
-          );
-          return { success: true, message: 'SMS sent!' };
-        } else {
-          await this.repo.query(
-            `UPDATE sms_logs SET status = 'failed' WHERE id = $1`,
-            [logId]
-          );
-          return { success: false, error: recipient.status };
-        }
+        return { success: true, message: 'SMS sent via Termii!' };
       } else {
-        const err = result.message || JSON.stringify(result);
+        const err = result.message || result.description || JSON.stringify(result);
         await this.repo.query(
-          `UPDATE sms_logs SET status = 'failed' WHERE id = $1`,
-          [logId]
+          `UPDATE sms_logs SET status = 'failed', error_message = $1 WHERE id = $2`,
+          [`Termii: ${err}`, logId]
         );
         return { success: false, error: err };
       }
     } catch (error: any) {
       await this.repo.query(
-        `UPDATE sms_logs SET status = 'failed' WHERE id = $1`,
-        [logId]
+        `UPDATE sms_logs SET status = 'failed', error_message = $1 WHERE id = $2`,
+        [error.message, logId]
       );
       return { success: false, error: error.message };
     }
