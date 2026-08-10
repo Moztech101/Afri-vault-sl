@@ -11,6 +11,7 @@ import { Farmer } from './farmers/entities/farmer.entity';
 import { IntakeReceipt } from './intake-receipts/entities/intake-receipt.entity';
 import { Price } from './prices/entities/price.entity';
 import { Warehouse } from './warehouses/entities/warehouse.entity';
+import { StorageFeesModule } from './storage-fees/storage-fees.module';
 
 @Module({
   imports: [
@@ -28,6 +29,7 @@ import { Warehouse } from './warehouses/entities/warehouse.entity';
     PricesModule,
     WarehousesModule,
     SmsModule,
+    StorageFeesModule,
   ],
 })
 export class AppModule {}
