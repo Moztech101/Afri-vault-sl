@@ -18,7 +18,6 @@ export class SmsService {
 
     // Step 2: Check Termii credentials
     const apiKey = process.env.TERMII_API_KEY;
-    const senderId = process.env.TERMII_SENDER_ID || 'AgriVault';
 
     if (!apiKey || apiKey.length < 10) {
       await this.repo.query(
@@ -28,25 +27,21 @@ export class SmsService {
       return { success: true, message: 'SMS simulated' };
     }
 
-    // Step 3: Send via Termii API
+    // Step 3: Send via Termii API (no sender ID - uses default)
     try {
       const cleanPhone = phoneNumber.replace('+', '').replace(/\s/g, '');
-      // Shorten message if too long (Termii limit ~160 chars for single SMS)
       const shortMessage = message.length > 150 ? message.substring(0, 147) + '...' : message;
-
-      const payload = {
-        api_key: apiKey,
-        to: cleanPhone,
-        from: 'AgriVault', // Use name, not UUID
-        sms: shortMessage,
-        type: 'plain',
-        channel: 'generic',
-      };
 
       const response = await fetch('https://api.ng.termii.com/api/sms/send', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
+        body: JSON.stringify({
+          api_key: apiKey,
+          to: cleanPhone,
+          sms: shortMessage,
+          type: 'plain',
+          channel: 'generic',
+        }),
       });
 
       const result = await response.json();
