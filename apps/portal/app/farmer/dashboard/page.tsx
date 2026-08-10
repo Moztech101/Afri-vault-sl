@@ -9,180 +9,176 @@ export default function FarmerDashboard() {
   const router = useRouter();
   const [farmer, setFarmer] = useState<any>(null);
   const [receipts, setReceipts] = useState<any[]>([]);
-  const [balance, setBalance] = useState<any>(null);
+  const [payments, setPayments] = useState<any[]>([]);
+  const [stats, setStats] = useState({ totalValue: 0, totalPaid: 0, balance: 0 });
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState("");
 
   useEffect(() => {
-    const token = localStorage.getItem("farmerToken");
-    if (!token) {
+    const stored = localStorage.getItem("agri_farmer");
+    if (!stored) {
       router.push("/farmer/login");
       return;
     }
 
-    const fetchData = async () => {
-      try {
-        setLoading(true);
-        setError("");
+    const f = JSON.parse(stored);
+    setFarmer(f);
 
-        const headers = { Authorization: `Bearer ${token}` };
-
-        const [meRes, receiptsRes, balanceRes] = await Promise.all([
-          fetch(`${API_URL}/farmers/me`, { headers }),
-          fetch(`${API_URL}/farmers/me/receipts`, { headers }),
-          fetch(`${API_URL}/farmers/me/balance`, { headers }),
-        ]);
-
-        if (!meRes.ok) {
-          if (meRes.status === 401) {
-            localStorage.removeItem("farmerToken");
-            router.push("/farmer/login");
-            return;
-          }
-          throw new Error("Failed to load profile");
-        }
-
-        const meData = await meRes.json();
-        const receiptsData = await receiptsRes.json().catch(() => []);
-        const balanceData = await balanceRes.json().catch(() => ({}));
-
-        setFarmer(meData);
-        setReceipts(Array.isArray(receiptsData) ? receiptsData : []);
-        setBalance(balanceData || {});
-      } catch (err: any) {
-        setError(err.message || "Something went wrong");
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    fetchData();
+    // Fetch receipts
+    fetch(`${API_URL}/intake-receipts/farmer/${f.id}`)
+      .then((r) => r.json())
+      .then((data) => {
+        const receiptList = Array.isArray(data) ? data : [];
+        setReceipts(receiptList);
+        
+        // Calculate total value from receipts
+        const totalValue = receiptList.reduce((sum: number, r: any) => sum + (Number(r.gross_value || r.grossValue) || 0), 0);
+        
+        // Fetch payments
+        fetch(`${API_URL}/payments/farmer/${f.id}`)
+          .then((r2) => r2.json())
+          .then((paymentData) => {
+            const paymentList = Array.isArray(paymentData) ? paymentData : [];
+            setPayments(paymentList);
+            
+            const totalPaid = paymentList.reduce((sum: number, p: any) => sum + (Number(p.amount_paid || p.amountPaid) || 0), 0);
+            setStats({
+              totalValue,
+              totalPaid,
+              balance: totalValue - totalPaid,
+            });
+            setLoading(false);
+          })
+          .catch(() => {
+            setStats({ totalValue, totalPaid: 0, balance: totalValue });
+            setLoading(false);
+          });
+      })
+      .catch(() => setLoading(false));
   }, [router]);
 
   const handleLogout = () => {
-    localStorage.removeItem("farmerToken");
+    localStorage.removeItem("agri_farmer");
     router.push("/farmer/login");
   };
 
   if (loading) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50">
-        <div className="text-center">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-600 mx-auto mb-4"></div>
-          <p className="text-green-600 font-medium">Loading your dashboard...</p>
-        </div>
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-600"></div>
       </div>
     );
   }
 
-  if (error) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50 p-4">
-        <div className="bg-white rounded-2xl shadow-lg p-8 max-w-md w-full text-center">
-          <div className="text-red-500 text-5xl mb-4">⚠️</div>
-          <h2 className="text-xl font-bold text-gray-800 mb-2">Error</h2>
-          <p className="text-gray-600 mb-6">{error}</p>
-          <button
-            onClick={handleLogout}
-            className="w-full bg-green-600 text-white py-3 rounded-xl font-semibold hover:bg-green-700 transition"
-          >
-            Go to Login
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  if (!farmer) {
-    return (
-      <div className="min-h-screen flex items-center justify-center bg-gray-50 p-4">
-        <div className="bg-white rounded-2xl shadow-lg p-8 max-w-md w-full text-center">
-          <h2 className="text-xl font-bold text-gray-800 mb-4">Session Expired</h2>
-          <p className="text-gray-600 mb-6">Please log in again.</p>
-          <button
-            onClick={handleLogout}
-            className="w-full bg-green-600 text-white py-3 rounded-xl font-semibold hover:bg-green-700 transition"
-          >
-            Go to Login
-          </button>
-        </div>
-      </div>
-    );
-  }
+  if (!farmer) return null;
 
   return (
     <div className="min-h-screen bg-gray-50">
       {/* Header */}
-      <div className="bg-green-600 text-white p-6">
-        <div className="max-w-2xl mx-auto">
-          <div className="flex justify-between items-center mb-4">
-            <h1 className="text-2xl font-bold">🌾 AgriVault SL</h1>
-            <button onClick={handleLogout} className="text-sm bg-white/20 px-4 py-2 rounded-lg hover:bg-white/30 transition">
-              Logout
-            </button>
+      <div className="bg-green-700 text-white p-4">
+        <div className="max-w-md mx-auto flex justify-between items-center">
+          <div>
+            <h1 className="text-lg font-bold">AgriVault</h1>
+            <p className="text-green-200 text-xs">Farmer Portal</p>
           </div>
-          <div className="flex items-center gap-4">
-            <div className="w-14 h-14 bg-white/20 rounded-full flex items-center justify-center text-2xl">
-              👨‍🌾
-            </div>
-            <div>
-              <h2 className="text-xl font-bold">{farmer.firstName} {farmer.lastName}</h2>
-              <p className="text-green-100">{farmer.village}, {farmer.district}</p>
-            </div>
-          </div>
+          <button onClick={handleLogout} className="text-sm bg-green-800 px-3 py-1 rounded-lg">
+            Logout
+          </button>
         </div>
       </div>
 
-      {/* Stats Cards */}
-      <div className="max-w-2xl mx-auto p-4 -mt-4">
-        <div className="grid grid-cols-2 gap-4">
-          <div className="bg-white rounded-xl shadow p-4">
-            <p className="text-gray-500 text-sm">Total Stock</p>
-            <p className="text-2xl font-bold text-green-600">{balance?.total_stock_kg || 0} kg</p>
+      <div className="max-w-md mx-auto p-4 space-y-4">
+        {/* Welcome */}
+        <div className="bg-white rounded-xl shadow p-4">
+          <h2 className="text-lg font-bold text-gray-800">
+            👋 Welcome, {farmer.firstName} {farmer.lastName}
+          </h2>
+          <p className="text-gray-500 text-sm">{farmer.phoneNumber}</p>
+        </div>
+
+        {/* Balance Summary Cards */}
+        <div className="grid grid-cols-3 gap-3">
+          <div className="bg-blue-50 rounded-xl p-3 text-center">
+            <p className="text-xs text-blue-600 font-medium">Total Value</p>
+            <p className="text-sm font-bold text-blue-800">Le {stats.totalValue.toLocaleString()}</p>
           </div>
-          <div className="bg-white rounded-xl shadow p-4">
-            <p className="text-gray-500 text-sm">Total Value</p>
-            <p className="text-2xl font-bold text-green-600">Le {balance?.total_value || 0}</p>
+          <div className="bg-green-50 rounded-xl p-3 text-center">
+            <p className="text-xs text-green-600 font-medium">Paid</p>
+            <p className="text-sm font-bold text-green-800">Le {stats.totalPaid.toLocaleString()}</p>
           </div>
-          <div className="bg-white rounded-xl shadow p-4">
-            <p className="text-gray-500 text-sm">Receipts</p>
-            <p className="text-2xl font-bold text-green-600">{balance?.total_receipts || 0}</p>
-          </div>
-          <div className="bg-white rounded-xl shadow p-4">
-            <p className="text-gray-500 text-sm">Balance</p>
-            <p className="text-2xl font-bold text-green-600">Le {balance?.total_balance || 0}</p>
+          <div className="bg-orange-50 rounded-xl p-3 text-center">
+            <p className="text-xs text-orange-600 font-medium">Balance</p>
+            <p className="text-sm font-bold text-orange-800">Le {stats.balance.toLocaleString()}</p>
           </div>
         </div>
-      </div>
 
-      {/* Receipts */}
-      <div className="max-w-2xl mx-auto p-4">
-        <h3 className="text-lg font-bold text-gray-800 mb-4">📋 My Receipts</h3>
-        {receipts.length === 0 ? (
-          <div className="bg-white rounded-xl shadow p-8 text-center">
-            <p className="text-gray-500">No receipts yet. Visit a warehouse to deposit stock.</p>
+        {/* Receipts Section */}
+        <div className="bg-white rounded-xl shadow overflow-hidden">
+          <div className="p-4 border-b">
+            <h3 className="font-bold text-gray-800">📋 My Receipts</h3>
+            <p className="text-xs text-gray-500">{receipts.length} warehouse receipt{receipts.length !== 1 ? 's' : ''}</p>
           </div>
-        ) : (
-          <div className="space-y-3">
-            {receipts.map((receipt: any) => (
-              <div key={receipt.id} className="bg-white rounded-xl shadow p-4">
-                <div className="flex justify-between items-start mb-2">
-                  <div>
-                    <p className="font-semibold text-gray-800">{receipt.warehouse_name || "Warehouse"}</p>
-                    <p className="text-sm text-gray-500">{new Date(receipt.created_at).toLocaleDateString()}</p>
+          
+          {receipts.length === 0 ? (
+            <div className="p-6 text-center text-gray-400 text-sm">No receipts yet</div>
+          ) : (
+            <div className="divide-y">
+              {receipts.map((r) => (
+                <div key={r.id} className="p-4 hover:bg-gray-50">
+                  <div className="flex justify-between items-start">
+                    <div>
+                      <p className="font-semibold text-gray-800 text-sm">{r.crop_type || r.cropType} {r.variety || ''}</p>
+                      <p className="text-xs text-gray-500">Receipt: {r.receipt_number || r.receiptNumber}</p>
+                      <p className="text-xs text-gray-500">{new Date(r.created_at || r.createdAt).toLocaleDateString()}</p>
+                    </div>
+                    <div className="text-right">
+                      <p className="font-bold text-green-600 text-sm">Le {Number(r.gross_value || r.grossValue).toLocaleString()}</p>
+                      <p className="text-xs text-gray-500">{Number(r.net_weight_kg || r.netWeightKg).toFixed(1)} kg</p>
+                    </div>
                   </div>
-                  <span className="bg-green-100 text-green-700 px-3 py-1 rounded-full text-sm font-medium">
-                    {receipt.net_weight_kg} kg
+                  {r.qr_code_url || r.qrCodeUrl ? (
+                    <div className="mt-2">
+                      <img src={r.qr_code_url || r.qrCodeUrl} alt="QR" className="w-16 h-16 mx-auto" />
+                      <p className="text-center text-xs text-gray-400 mt-1">Scan to verify</p>
+                    </div>
+                  ) : null}
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Payments Section */}
+        <div className="bg-white rounded-xl shadow overflow-hidden">
+          <div className="p-4 border-b">
+            <h3 className="font-bold text-gray-800">💰 My Payments</h3>
+            <p className="text-xs text-gray-500">{payments.length} payment{payments.length !== 1 ? 's' : ''} received</p>
+          </div>
+          
+          {payments.length === 0 ? (
+            <div className="p-6 text-center text-gray-400 text-sm">No payments recorded yet</div>
+          ) : (
+            <div className="divide-y">
+              {payments.map((p) => (
+                <div key={p.id} className="p-4 hover:bg-gray-50 flex justify-between items-center">
+                  <div>
+                    <p className="font-semibold text-gray-800 text-sm">Le {Number(p.amount_paid || p.amountPaid).toLocaleString()}</p>
+                    <p className="text-xs text-gray-500">{p.payment_method || p.paymentMethod || 'Cash'}</p>
+                    <p className="text-xs text-gray-400">{new Date(p.created_at || p.createdAt).toLocaleDateString()}</p>
+                  </div>
+                  <span className="bg-green-100 text-green-700 text-xs px-2 py-1 rounded-full font-medium">
+                    Paid
                   </span>
                 </div>
-                <div className="flex justify-between text-sm">
-                  <span className="text-gray-600">Value: Le {receipt.gross_value}</span>
-                  <span className="text-gray-600">Paid: Le {receipt.advance_amount}</span>
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
+              ))}
+            </div>
+          )}
+        </div>
+
+        {/* Footer */}
+        <div className="text-center text-xs text-gray-400 pb-6">
+          <p>AgriVault - Empowering Farmers</p>
+          <p>Questions? Contact your warehouse manager</p>
+        </div>
       </div>
     </div>
   );
