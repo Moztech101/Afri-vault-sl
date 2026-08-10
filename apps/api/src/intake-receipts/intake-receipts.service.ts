@@ -5,6 +5,7 @@ import { IntakeReceipt } from './entities/intake-receipt.entity';
 import { Farmer } from '../farmers/entities/farmer.entity';
 import { CreateIntakeReceiptDto } from './dto/create-intake-receipt.dto';
 import { SmsService } from '../sms/sms.service';
+import { StorageFeesService } from '../storage-fees/storage-fees.service';
 
 @Injectable()
 export class IntakeReceiptsService {
@@ -12,6 +13,7 @@ export class IntakeReceiptsService {
     @InjectRepository(IntakeReceipt) private readonly repo: Repository<IntakeReceipt>,
     @InjectRepository(Farmer) private readonly farmerRepo: Repository<Farmer>,
     private readonly smsService: SmsService,
+    private readonly storageFeesService: StorageFeesService,
   ) {}
 
   async findAll() {
@@ -58,6 +60,16 @@ export class IntakeReceiptsService {
     } as any);
 
     const saved = await this.repo.save(receipt);
+
+    // Calculate storage fee
+    try {
+      await this.storageFeesService.calculateAndCreate(
+        saved.id,
+        dto.farmerId,
+        netWeight,
+        1
+      );
+    } catch (e) { /* ignore storage fee errors */ }
 
     // Send SMS to farmer
     try {
