@@ -18,34 +18,40 @@ export class SmsService {
 
     // Step 2: Check Termii credentials
     const apiKey = process.env.TERMII_API_KEY;
-    const senderId = process.env.TERMII_SENDER_ID;
+    const senderId = process.env.TERMII_SENDER_ID || 'AgriVault';
 
     if (!apiKey || apiKey.length < 10) {
       await this.repo.query(
         `UPDATE sms_logs SET status = 'simulated', error_message = $1 WHERE id = $2`,
-        ['TERMII_API_KEY not set on Render', logId]
+        ['TERMII_API_KEY not set', logId]
       );
-      return { success: true, message: 'SMS simulated (add Termii API key)' };
+      return { success: true, message: 'SMS simulated' };
     }
 
     // Step 3: Send via Termii API
     try {
+      const cleanPhone = phoneNumber.replace('+', '').replace(/\s/g, '');
+      // Shorten message if too long (Termii limit ~160 chars for single SMS)
+      const shortMessage = message.length > 150 ? message.substring(0, 147) + '...' : message;
+
+      const payload = {
+        api_key: apiKey,
+        to: cleanPhone,
+        from: 'AgriVault', // Use name, not UUID
+        sms: shortMessage,
+        type: 'plain',
+        channel: 'generic',
+      };
+
       const response = await fetch('https://api.ng.termii.com/api/sms/send', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          api_key: apiKey,
-          to: phoneNumber.replace('+', ''),
-          from: senderId || 'AgriVault',
-          sms: message,
-          type: 'plain',
-          channel: 'generic',
-        }),
+        body: JSON.stringify(payload),
       });
 
       const result = await response.json();
 
-      if (response.ok && (result.message_id || result.status === 'ok')) {
+      if (response.ok && result.message_id) {
         await this.repo.query(
           `UPDATE sms_logs SET status = 'sent', sent_at = NOW(), error_message = NULL WHERE id = $1`,
           [logId]
