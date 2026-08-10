@@ -1,0 +1,113 @@
+"use client";
+
+import { useEffect, useState } from "react";
+
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://agrivault-api-486y.onrender.com";
+
+export default function StorageFeesPage() {
+  const [fees, setFees] = useState<any[]>([]);
+  const [farmers, setFarmers] = useState<any[]>([]);
+  const [receipts, setReceipts] = useState<any[]>([]);
+  const [stats, setStats] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    fetch(`${API_URL}/storage-fees`)
+      .then((r) => r.json())
+      .then((data) => { setFees(Array.isArray(data) ? data : []); setLoading(false); })
+      .catch(() => setLoading(false));
+
+    fetch(`${API_URL}/farmers`)
+      .then((r) => r.json())
+      .then((data) => setFarmers(Array.isArray(data) ? data : []));
+
+    fetch(`${API_URL}/intake-receipts`)
+      .then((r) => r.json())
+      .then((data) => setReceipts(Array.isArray(data) ? data : []));
+
+    fetch(`${API_URL}/storage-fees/stats`)
+      .then((r) => r.json())
+      .then((data) => setStats(data));
+  }, []);
+
+  const getFarmerName = (farmerId: string) => {
+    const f = farmers.find((farmer) => farmer.id === farmerId);
+    return f ? `${f.firstName} ${f.lastName}` : farmerId;
+  };
+
+  const getReceiptNumber = (receiptId: string) => {
+    const r = receipts.find((receipt) => receipt.id === receiptId);
+    return r ? r.receiptNumber : receiptId.slice(0, 8);
+  };
+
+  if (loading) return <div className="flex justify-center p-12"><div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-600"></div></div>;
+
+  return (
+    <div>
+      <h1 className="text-2xl font-bold text-gray-800 mb-2">Storage Fees</h1>
+      <p className="text-gray-500 mb-6">Revenue from warehouse storage — Le 100 per kg per month</p>
+
+      {stats && (
+        <div className="grid grid-cols-4 gap-4 mb-6">
+          <div className="bg-blue-50 rounded-xl p-4 text-center">
+            <p className="text-xs text-blue-600 font-medium">Total Fees</p>
+            <p className="text-lg font-bold text-blue-800">Le {Number(stats.total_fees).toLocaleString()}</p>
+          </div>
+          <div className="bg-orange-50 rounded-xl p-4 text-center">
+            <p className="text-xs text-orange-600 font-medium">Pending</p>
+            <p className="text-lg font-bold text-orange-800">Le {Number(stats.pending_fees).toLocaleString()}</p>
+          </div>
+          <div className="bg-green-50 rounded-xl p-4 text-center">
+            <p className="text-xs text-green-600 font-medium">Paid</p>
+            <p className="text-lg font-bold text-green-800">Le {Number(stats.paid_fees).toLocaleString()}</p>
+          </div>
+          <div className="bg-purple-50 rounded-xl p-4 text-center">
+            <p className="text-xs text-purple-600 font-medium">Receipts</p>
+            <p className="text-lg font-bold text-purple-800">{stats.total_receipts}</p>
+          </div>
+        </div>
+      )}
+
+      <div className="bg-white rounded-xl shadow overflow-hidden">
+        <table className="w-full text-left text-sm">
+          <thead className="bg-gray-50">
+            <tr>
+              <th className="px-4 py-3 font-semibold text-gray-600">Date</th>
+              <th className="px-4 py-3 font-semibold text-gray-600">Farmer</th>
+              <th className="px-4 py-3 font-semibold text-gray-600">Receipt</th>
+              <th className="px-4 py-3 font-semibold text-gray-600">Weight</th>
+              <th className="px-4 py-3 font-semibold text-gray-600">Rate</th>
+              <th className="px-4 py-3 font-semibold text-gray-600">Months</th>
+              <th className="px-4 py-3 font-semibold text-gray-600">Total Fee</th>
+              <th className="px-4 py-3 font-semibold text-gray-600">Status</th>
+            </tr>
+          </thead>
+          <tbody>
+            {fees.map((fee) => (
+              <tr key={fee.id} className="border-t hover:bg-gray-50">
+                <td className="px-4 py-3">{new Date(fee.created_at).toLocaleDateString()}</td>
+                <td className="px-4 py-3 font-medium">{getFarmerName(fee.farmer_id)}</td>
+                <td className="px-4 py-3 font-mono text-xs">{getReceiptNumber(fee.receipt_id)}</td>
+                <td className="px-4 py-3">{Number(fee.net_weight_kg).toFixed(1)} kg</td>
+                <td className="px-4 py-3">Le {Number(fee.rate_per_kg_per_month).toLocaleString()}/kg</td>
+                <td className="px-4 py-3">{fee.months_stored}</td>
+                <td className="px-4 py-3 font-bold text-orange-600">Le {Number(fee.total_fee).toLocaleString()}</td>
+                <td className="px-4 py-3">
+                  <span className={`px-2 py-1 rounded-full text-xs font-medium ${fee.status === 'pending' ? 'bg-orange-100 text-orange-700' : 'bg-green-100 text-green-700'}`}>
+                    {fee.status === 'pending' ? 'Due' : 'Paid'}
+                  </span>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {fees.length === 0 && (
+        <div className="text-center p-12 text-gray-500">
+          No storage fees yet. Create a receipt to generate fees!
+        </div>
+      )}
+    </div>
+  );
+}
