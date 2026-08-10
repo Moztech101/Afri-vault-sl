@@ -58,8 +58,8 @@ export class IntakeReceiptsService {
       receiptNumber: receiptNumber,
       qualityNotes: dto.qualityNotes || null,
     } as any);
-
-    const saved = await this.repo.save(receipt);
+    const savedResult = await this.repo.save(receipt);
+    const saved = Array.isArray(savedResult) ? savedResult[0] : savedResult;
 
     // Calculate storage fee
     try {
