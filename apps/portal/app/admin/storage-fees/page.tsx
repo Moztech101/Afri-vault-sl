@@ -40,6 +40,25 @@ export default function StorageFeesPage() {
     return r ? r.receiptNumber : receiptId.slice(0, 8);
   };
 
+  const markAsPaid = async (receiptId: string) => {
+    if (!confirm('Mark this storage fee as paid?')) return;
+    try {
+      const res = await fetch(`${API_URL}/storage-fees/pay/${receiptId}`, {
+        method: 'POST',
+      });
+      if (res.ok) {
+        const updatedFees = await fetch(`${API_URL}/storage-fees`).then(r => r.json());
+        setFees(Array.isArray(updatedFees) ? updatedFees : []);
+        const updatedStats = await fetch(`${API_URL}/storage-fees/stats`).then(r => r.json());
+        setStats(updatedStats);
+      } else {
+        alert('Failed to mark as paid');
+      }
+    } catch (e) {
+      alert('Network error');
+    }
+  };
+
   if (loading) return <div className="flex justify-center p-12"><div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-600"></div></div>;
 
   return (
@@ -80,6 +99,7 @@ export default function StorageFeesPage() {
               <th className="px-4 py-3 font-semibold text-gray-600">Months</th>
               <th className="px-4 py-3 font-semibold text-gray-600">Total Fee</th>
               <th className="px-4 py-3 font-semibold text-gray-600">Status</th>
+              <th className="px-4 py-3 font-semibold text-gray-600">Action</th>
             </tr>
           </thead>
           <tbody>
@@ -96,6 +116,16 @@ export default function StorageFeesPage() {
                   <span className={`px-2 py-1 rounded-full text-xs font-medium ${fee.status === 'pending' ? 'bg-orange-100 text-orange-700' : 'bg-green-100 text-green-700'}`}>
                     {fee.status === 'pending' ? 'Due' : 'Paid'}
                   </span>
+                </td>
+                <td className="px-4 py-3">
+                  {fee.status === 'pending' && (
+                    <button
+                      onClick={() => markAsPaid(fee.receipt_id)}
+                      className="bg-green-600 text-white text-xs px-3 py-1 rounded-lg hover:bg-green-700 transition"
+                    >
+                      Mark Paid
+                    </button>
+                  )}
                 </td>
               </tr>
             ))}
