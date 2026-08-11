@@ -78,6 +78,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const isOwner = admin.role === "owner";
 
   const navItems = [
+    { href: "/admin/revenue", label: "Revenue", icon: "💰", ownerOnly: true },
     { href: "/admin", label: "Dashboard", icon: "📊", ownerOnly: false },
     { href: "/admin/farmers", label: "Farmers", icon: "👨‍🌾", ownerOnly: false },
     { href: "/admin/warehouses", label: "Warehouses", icon: "🏭", ownerOnly: true },
