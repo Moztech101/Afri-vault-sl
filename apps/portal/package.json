@@ -2,11 +2,12 @@
   "name": "agrivault-portal",
   "version": "1.0.0",
   "private": true,
-  "scripts": {
-    "dev": "next dev",
-    "build": "next build",
-    "start": "next start"
-  },
+"scripts": {
+  "dev": "next dev",
+  "build": "next build",
+  "start": "next start",
+  "deploy": "next build"
+},
   "dependencies": {
     "next": "14.2.5",
     "react": "^18.3.1",
