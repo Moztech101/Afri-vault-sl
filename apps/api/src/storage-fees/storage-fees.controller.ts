@@ -41,4 +41,9 @@ export class StorageFeesController {
     await this.service.markAsPaid(id);
     return { success: true, message: 'Storage fee marked as paid' };
   }
+
+  @Post('recalculate')
+  async recalculate() {
+    return this.service.recalculateFees();
+  }
 }
