@@ -1,4 +1,4 @@
-import { Controller, Post, Body, UnauthorizedException } from '@nestjs/common';
+import { Controller, Post, Body, Get, Param, UnauthorizedException } from '@nestjs/common';
 import { AuthService } from './auth.service';
 
 @Controller('auth')
@@ -17,7 +17,7 @@ export class AuthController {
           role: admin.role,
           fullName: admin.fullName,
         },
-        token: admin.id, // simple token = admin ID
+        token: admin.id,
       };
     } catch (e) {
       throw new UnauthorizedException('Invalid username or password');
@@ -34,5 +34,25 @@ export class AuthController {
       role: admin.role,
       fullName: admin.full_name,
     };
+  }
+
+  @Get('admins')
+  async getAllAdmins() {
+    return this.authService.findAll();
+  }
+
+  @Post('change-password')
+  async changePassword(@Body() dto: { adminId: string; currentPassword: string; newPassword: string }) {
+    return this.authService.changePassword(dto.adminId, dto.currentPassword, dto.newPassword);
+  }
+
+  @Post('create-admin')
+  async createAdmin(@Body() dto: { username: string; password: string; role: string; fullName: string }) {
+    return this.authService.createAdmin(dto);
+  }
+
+  @Post('deactivate/:id')
+  async deactivateAdmin(@Param('id') id: string) {
+    return this.authService.deactivateAdmin(id);
   }
 }
