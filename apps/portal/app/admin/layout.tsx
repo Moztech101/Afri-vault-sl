@@ -13,6 +13,11 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    if (pathname === "/admin/login") {
+      setLoading(false);
+      return;
+    }
+
     const checkAuth = async () => {
       const token = localStorage.getItem("agri_admin_token");
       const stored = localStorage.getItem("agri_admin");
@@ -22,7 +27,6 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         return;
       }
 
-      // Verify token with API
       try {
         const res = await fetch(`${API_URL}/auth/verify`, {
           method: "POST",
@@ -39,10 +43,9 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
         const data = await res.json();
         const adminData = JSON.parse(stored);
-        adminData.role = data.role; // update role from server
+        adminData.role = data.role;
         setAdmin(adminData);
       } catch (e) {
-        // Offline mode - trust localStorage
         setAdmin(JSON.parse(stored));
       } finally {
         setLoading(false);
@@ -57,6 +60,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     localStorage.removeItem("agri_admin_token");
     router.push("/admin/login");
   };
+
+  if (pathname === "/admin/login") {
+    return <>{children}</>;
+  }
 
   if (loading) {
     return (
@@ -86,7 +93,6 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
   return (
     <div className="min-h-screen bg-gray-50 flex">
-      {/* Sidebar */}
       <aside className="w-64 bg-white border-r border-gray-200 fixed h-full overflow-y-auto">
         <div className="p-4 border-b">
           <h1 className="text-lg font-bold text-green-700">AgriVault</h1>
@@ -126,7 +132,6 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         </div>
       </aside>
 
-      {/* Main Content */}
       <main className="flex-1 ml-64 p-6">{children}</main>
     </div>
   );
