@@ -34,7 +34,7 @@ export class StorageFeesService {
   }
 
   async calculateAndCreate(receiptId: string, farmerId: string, netWeightKg: number, monthsStored: number = 1) {
-    const ratePerKgPerMonth = 100; // Le 100 per kg per month
+    const ratePerKgPerMonth = 100;
     const totalFee = Number(netWeightKg) * ratePerKgPerMonth * monthsStored;
 
     const result = await this.repo.query(
@@ -50,6 +50,32 @@ export class StorageFeesService {
       `UPDATE storage_fees SET status = 'paid', updated_at = NOW() WHERE receipt_id = $1`,
       [receiptId]
     );
+  }
+
+  async recalculateFees() {
+    // Find all pending fees older than 30 days that haven't been recalculated
+    const pendingFees = await this.repo.query(
+      `SELECT * FROM storage_fees WHERE status = 'pending' AND created_at < NOW() - INTERVAL '30 days'`
+    );
+
+    let updatedCount = 0;
+    for (const fee of pendingFees) {
+      const monthsSinceCreated = Math.floor(
+        (Date.now() - new Date(fee.created_at).getTime()) / (1000 * 60 * 60 * 24 * 30)
+      );
+      const newMonthsStored = Math.max(monthsSinceCreated, 1);
+      
+      if (newMonthsStored > fee.months_stored) {
+        const newTotalFee = Number(fee.net_weight_kg) * Number(fee.rate_per_kg_per_month) * newMonthsStored;
+        await this.repo.query(
+          `UPDATE storage_fees SET months_stored = $1, total_fee = $2, updated_at = NOW() WHERE id = $3`,
+          [newMonthsStored, newTotalFee, fee.id]
+        );
+        updatedCount++;
+      }
+    }
+
+    return { recalculated: updatedCount, message: `${updatedCount} fees updated` };
   }
 
   async getStats() {
