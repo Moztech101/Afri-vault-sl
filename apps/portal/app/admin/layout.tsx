@@ -1,63 +1,133 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
 
-const navItems = [
-  { href: "/admin", label: "Dashboard", icon: "📊" },
-  { href: "/admin/farmers", label: "Farmers", icon: "👨‍🌾" },
-  { href: "/admin/warehouses", label: "Warehouses", icon: "🏭" },
-  { href: "/admin/receipts", label: "Receipts", icon: "📋" },
-  { href: "/admin/receipts/new", label: "New Receipt", icon: "➕" },
-  { href: "/admin/payments", label: "Payments", icon: "💵" },
-  { href: "/admin/payments/new", label: "Record Payment", icon: "💰" },
-  { href: "/admin/prices", label: "Price Board", icon: "💎" },
-  { href: "/admin/sms", label: "SMS Logs", icon: "📱" },
-  { href: "/", label: "Back to Portal", icon: "🏠" },
-];
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://agrivault-api-486y.onrender.com";
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
-  const [sidebarOpen, setSidebarOpen] = useState(false);
+  const router = useRouter();
   const pathname = usePathname();
+  const [admin, setAdmin] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const checkAuth = async () => {
+      const token = localStorage.getItem("agri_admin_token");
+      const stored = localStorage.getItem("agri_admin");
+
+      if (!token || !stored) {
+        router.push("/admin/login");
+        return;
+      }
+
+      // Verify token with API
+      try {
+        const res = await fetch(`${API_URL}/auth/verify`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ token }),
+        });
+
+        if (!res.ok) {
+          localStorage.removeItem("agri_admin");
+          localStorage.removeItem("agri_admin_token");
+          router.push("/admin/login");
+          return;
+        }
+
+        const data = await res.json();
+        const adminData = JSON.parse(stored);
+        adminData.role = data.role; // update role from server
+        setAdmin(adminData);
+      } catch (e) {
+        // Offline mode - trust localStorage
+        setAdmin(JSON.parse(stored));
+      } finally {
+        setLoading(false);
+      }
+    };
+
+    checkAuth();
+  }, [router, pathname]);
+
+  const handleLogout = () => {
+    localStorage.removeItem("agri_admin");
+    localStorage.removeItem("agri_admin_token");
+    router.push("/admin/login");
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-600"></div>
+      </div>
+    );
+  }
+
+  if (!admin) return null;
+
+  const isOwner = admin.role === "owner";
+
+  const navItems = [
+    { href: "/admin", label: "Dashboard", icon: "📊", ownerOnly: false },
+    { href: "/admin/farmers", label: "Farmers", icon: "👨‍🌾", ownerOnly: false },
+    { href: "/admin/warehouses", label: "Warehouses", icon: "🏭", ownerOnly: true },
+    { href: "/admin/receipts", label: "Receipts", icon: "📋", ownerOnly: false },
+    { href: "/admin/receipts/new", label: "New Receipt", icon: "➕", ownerOnly: false },
+    { href: "/admin/payments", label: "Payments", icon: "💵", ownerOnly: false },
+    { href: "/admin/payments/new", label: "Record Payment", icon: "💰", ownerOnly: false },
+    { href: "/admin/storage-fees", label: "Storage Fees", icon: "🏭", ownerOnly: true },
+    { href: "/admin/prices", label: "Price Board", icon: "💎", ownerOnly: true },
+    { href: "/admin/sms", label: "SMS Logs", icon: "📱", ownerOnly: true },
+    { href: "/", label: "Back to Portal", icon: "🏠", ownerOnly: false },
+  ];
 
   return (
     <div className="min-h-screen bg-gray-50 flex">
-      <aside className={`fixed inset-y-0 left-0 z-50 w-64 bg-green-800 text-white transform transition-transform duration-300 ${sidebarOpen ? "translate-x-0" : "-translate-x-full"} md:translate-x-0 md:static md:block`}>
-        <div className="p-6">
-          <h1 className="text-xl font-bold flex items-center gap-2">
-            🌾 AgriVault <span className="text-green-300">Admin</span>
-          </h1>
+      {/* Sidebar */}
+      <aside className="w-64 bg-white border-r border-gray-200 fixed h-full overflow-y-auto">
+        <div className="p-4 border-b">
+          <h1 className="text-lg font-bold text-green-700">AgriVault</h1>
+          <p className="text-xs text-gray-500">Admin Panel</p>
         </div>
-        <nav className="mt-4">
-          {navItems.map((item) => (
-            <Link
-              key={item.href}
-              href={item.href}
-              className={`flex items-center gap-3 px-6 py-3 hover:bg-green-700 transition ${pathname === item.href ? "bg-green-700 border-r-4 border-green-300" : ""}`}
-              onClick={() => setSidebarOpen(false)}
-            >
-              <span>{item.icon}</span>
-              <span>{item.label}</span>
-            </Link>
-          ))}
-        </nav>
-      </aside>
-      {sidebarOpen && (
-        <div className="fixed inset-0 bg-black/50 z-40 md:hidden" onClick={() => setSidebarOpen(false)} />
-      )}
-      <div className="flex-1">
-        <header className="bg-white shadow-sm p-4 flex items-center gap-4">
+        <div className="p-3">
+          <div className="bg-green-50 rounded-lg p-3 mb-3">
+            <p className="text-sm font-semibold text-green-800">{admin.fullName || admin.username}</p>
+            <span className={`text-xs px-2 py-0.5 rounded-full ${isOwner ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-blue-700'}`}>
+              {isOwner ? '👑 Owner' : '👷 Staff'}
+            </span>
+          </div>
+          <nav className="space-y-1">
+            {navItems
+              .filter((item) => !item.ownerOnly || isOwner)
+              .map((item) => (
+                <Link
+                  key={item.href}
+                  href={item.href}
+                  className={`flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition ${
+                    pathname === item.href
+                      ? "bg-green-100 text-green-700 font-medium"
+                      : "text-gray-600 hover:bg-gray-100"
+                  }`}
+                >
+                  <span>{item.icon}</span>
+                  {item.label}
+                </Link>
+              ))}
+          </nav>
           <button
-            onClick={() => setSidebarOpen(!sidebarOpen)}
-            className="md:hidden p-2 rounded-lg hover:bg-gray-100"
+            onClick={handleLogout}
+            className="w-full mt-4 flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-red-600 hover:bg-red-50 transition"
           >
-            ☰
+            <span>🚪</span> Logout
           </button>
-          <h2 className="text-lg font-semibold text-gray-800">Admin Panel</h2>
-        </header>
-        <main className="p-6">{children}</main>
-      </div>
+        </div>
+      </aside>
+
+      {/* Main Content */}
+      <main className="flex-1 ml-64 p-6">{children}</main>
     </div>
   );
 }
