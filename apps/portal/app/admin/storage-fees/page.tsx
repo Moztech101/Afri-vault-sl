@@ -10,24 +10,32 @@ export default function StorageFeesPage() {
   const [receipts, setReceipts] = useState<any[]>([]);
   const [stats, setStats] = useState<any>(null);
   const [loading, setLoading] = useState(true);
+  const [recalculating, setRecalculating] = useState(false);
+
+  const fetchData = async () => {
+    const [feesRes, farmersRes, receiptsRes, statsRes] = await Promise.all([
+      fetch(`${API_URL}/storage-fees`),
+      fetch(`${API_URL}/farmers`),
+      fetch(`${API_URL}/intake-receipts`),
+      fetch(`${API_URL}/storage-fees/stats`),
+    ]);
+    
+    const [feesData, farmersData, receiptsData, statsData] = await Promise.all([
+      feesRes.json(),
+      farmersRes.json(),
+      receiptsRes.json(),
+      statsRes.json(),
+    ]);
+
+    setFees(Array.isArray(feesData) ? feesData : []);
+    setFarmers(Array.isArray(farmersData) ? farmersData : []);
+    setReceipts(Array.isArray(receiptsData) ? receiptsData : []);
+    setStats(statsData);
+    setLoading(false);
+  };
 
   useEffect(() => {
-    fetch(`${API_URL}/storage-fees`)
-      .then((r) => r.json())
-      .then((data) => { setFees(Array.isArray(data) ? data : []); setLoading(false); })
-      .catch(() => setLoading(false));
-
-    fetch(`${API_URL}/farmers`)
-      .then((r) => r.json())
-      .then((data) => setFarmers(Array.isArray(data) ? data : []));
-
-    fetch(`${API_URL}/intake-receipts`)
-      .then((r) => r.json())
-      .then((data) => setReceipts(Array.isArray(data) ? data : []));
-
-    fetch(`${API_URL}/storage-fees/stats`)
-      .then((r) => r.json())
-      .then((data) => setStats(data));
+    fetchData();
   }, []);
 
   const getFarmerName = (farmerId: string) => {
@@ -47,10 +55,7 @@ export default function StorageFeesPage() {
         method: 'POST',
       });
       if (res.ok) {
-        const updatedFees = await fetch(`${API_URL}/storage-fees`).then(r => r.json());
-        setFees(Array.isArray(updatedFees) ? updatedFees : []);
-        const updatedStats = await fetch(`${API_URL}/storage-fees/stats`).then(r => r.json());
-        setStats(updatedStats);
+        await fetchData();
       } else {
         alert('Failed to mark as paid');
       }
@@ -59,12 +64,37 @@ export default function StorageFeesPage() {
     }
   };
 
+  const recalculateFees = async () => {
+    setRecalculating(true);
+    try {
+      const res = await fetch(`${API_URL}/storage-fees/recalculate`, {
+        method: 'POST',
+      });
+      const data = await res.json();
+      alert(data.message);
+      await fetchData();
+    } catch (e) {
+      alert('Failed to recalculate');
+    } finally {
+      setRecalculating(false);
+    }
+  };
+
   if (loading) return <div className="flex justify-center p-12"><div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-600"></div></div>;
 
   return (
     <div>
-      <h1 className="text-2xl font-bold text-gray-800 mb-2">Storage Fees</h1>
-      <p className="text-gray-500 mb-6">Revenue from warehouse storage — Le 100 per kg per month</p>
+      <div className="flex justify-between items-center mb-2">
+        <h1 className="text-2xl font-bold text-gray-800">Storage Fees</h1>
+        <button
+          onClick={recalculateFees}
+          disabled={recalculating}
+          className="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-blue-700 transition disabled:opacity-50"
+        >
+          {recalculating ? 'Recalculating...' : '🔄 Recalculate Fees'}
+        </button>
+      </div>
+      <p className="text-gray-500 mb-6">Revenue from warehouse storage — Le 100 per kg per month. Auto-compounds after 30 days.</p>
 
       {stats && (
         <div className="grid grid-cols-4 gap-4 mb-6">
