@@ -21,4 +21,38 @@ export class AuthService {
     const result = await this.repo.query(`SELECT * FROM admins WHERE id = $1`, [id]);
     return result[0] || null;
   }
+
+  async findAll() {
+    return this.repo.query(`SELECT id, username, role, full_name, created_at FROM admins ORDER BY created_at DESC`);
+  }
+
+  async changePassword(adminId: string, currentPassword: string, newPassword: string) {
+    const result = await this.repo.query(
+      `SELECT * FROM admins WHERE id = $1 AND password = $2`,
+      [adminId, currentPassword]
+    );
+    if (!result[0]) throw new UnauthorizedException('Current password is incorrect');
+    
+    await this.repo.query(
+      `UPDATE admins SET password = $1 WHERE id = $2`,
+      [newPassword, adminId]
+    );
+    return { success: true, message: 'Password changed successfully' };
+  }
+
+  async createAdmin(dto: { username: string; password: string; role: string; fullName: string }) {
+    const exists = await this.repo.query(`SELECT * FROM admins WHERE username = $1`, [dto.username]);
+    if (exists[0]) throw new Error('Username already exists');
+
+    const result = await this.repo.query(
+      `INSERT INTO admins (username, password, role, full_name) VALUES ($1, $2, $3, $4) RETURNING id, username, role, full_name, created_at`,
+      [dto.username, dto.password, dto.role, dto.fullName]
+    );
+    return result[0];
+  }
+
+  async deactivateAdmin(id: string) {
+    await this.repo.query(`UPDATE admins SET status = 'inactive' WHERE id = $1`, [id]);
+    return { success: true };
+  }
 }
