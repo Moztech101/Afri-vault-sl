@@ -14,6 +14,7 @@ import { Warehouse } from './warehouses/entities/warehouse.entity';
 import { StorageFeesModule } from './storage-fees/storage-fees.module';
 import { AuthModule } from './auth/auth.module';
 import { CompanyStockModule } from './company-stock/company-stock.module';
+import { BuyersModule } from './buyers/buyers.module';
 
 @Module({
   imports: [
@@ -34,6 +35,7 @@ import { CompanyStockModule } from './company-stock/company-stock.module';
     StorageFeesModule,
     AuthModule,
     CompanyStockModule,
+    BuyersModule,
   ],
 })
 export class AppModule {}
