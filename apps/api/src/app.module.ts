@@ -16,7 +16,7 @@ import { AuthModule } from './auth/auth.module';
 import { CompanyStockModule } from './company-stock/company-stock.module';
 import { BuyersModule } from './buyers/buyers.module';
 import { InputFinancingModule } from './input-financing/input-financing.module';
-// Add to imports: InputFinancingModule
+import { DashboardModule } from './dashboard/dashboard.module';
 
 @Module({
   imports: [
@@ -38,7 +38,8 @@ import { InputFinancingModule } from './input-financing/input-financing.module';
     AuthModule,
     CompanyStockModule,
     BuyersModule,
-    InputFinancingModule
+    InputFinancingModule,
+    DashboardModule,
   ],
 })
 export class AppModule {}
