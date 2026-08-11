@@ -86,6 +86,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     { href: "/admin/payments", label: "Payments", icon: "💵", ownerOnly: false },
     { href: "/admin/payments/new", label: "Record Payment", icon: "💰", ownerOnly: false },
     { href: "/admin/storage-fees", label: "Storage Fees", icon: "🏭", ownerOnly: true },
+    { href: "/admin/trading", label: "Trading", icon: "💹", ownerOnly: true },
     { href: "/admin/prices", label: "Price Board", icon: "💎", ownerOnly: true },
     { href: "/admin/sms", label: "SMS Logs", icon: "📱", ownerOnly: true },
     { href: "/admin/reports", label: "Reports", icon: "📊", ownerOnly: true },
