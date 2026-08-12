@@ -6,78 +6,7 @@ import Link from "next/link";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://agrivault-api-486y.onrender.com";
 
-export default function AdminLayout({ children }: { children: React.ReactNode }) {
-  const router = useRouter();
-  const pathname = usePathname();
-  const [admin, setAdmin] = useState<any>(null);
-  const [loading, setLoading] = useState(true);
-
-  useEffect(() => {
-    if (pathname === "/admin/login") {
-      setLoading(false);
-      return;
-    }
-
-    const checkAuth = async () => {
-      const token = localStorage.getItem("agri_admin_token");
-      const stored = localStorage.getItem("agri_admin");
-
-      if (!token || !stored) {
-        router.push("/admin/login");
-        return;
-      }
-
-      try {
-        const res = await fetch(`${API_URL}/auth/verify`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ token }),
-        });
-
-        if (!res.ok) {
-          localStorage.removeItem("agri_admin");
-          localStorage.removeItem("agri_admin_token");
-          router.push("/admin/login");
-          return;
-        }
-
-        const data = await res.json();
-        const adminData = JSON.parse(stored);
-        adminData.role = data.role;
-        setAdmin(adminData);
-      } catch (e) {
-        setAdmin(JSON.parse(stored));
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    checkAuth();
-  }, [router, pathname]);
-
-  const handleLogout = () => {
-    localStorage.removeItem("agri_admin");
-    localStorage.removeItem("agri_admin_token");
-    router.push("/admin/login");
-  };
-
-  if (pathname === "/admin/login") {
-    return <>{children}</>;
-  }
-
-  if (loading) {
-    return (
-      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-600"></div>
-      </div>
-    );
-  }
-
-  if (!admin) return null;
-
-  const isOwner = admin.role === "owner";
-
-  const navItems = [
+const navItems = [
   { href: "/admin/revenue", label: "Revenue", icon: "💰", ownerOnly: true },
   { href: "/admin", label: "Dashboard", icon: "📊", ownerOnly: false },
   { href: "/admin/farmers", label: "Farmers", icon: "👨‍🌾", ownerOnly: false },
@@ -99,48 +28,118 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   { href: "/admin/settings", label: "Settings", icon: "⚙️", ownerOnly: false },
 ];
 
+export default function AdminLayout({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
+  const pathname = usePathname();
+  const [admin, setAdmin] = useState<any>(null);
+  const [loading, setLoading] = useState(true);
+  const [sidebarOpen, setSidebarOpen] = useState(false);
+
+  useEffect(() => {
+    const stored = localStorage.getItem("agri_admin");
+    if (!stored) {
+      router.push("/admin/login");
+      return;
+    }
+    const a = JSON.parse(stored);
+    setAdmin(a);
+    setLoading(false);
+  }, [router]);
+
+  const handleLogout = () => {
+    localStorage.removeItem("agri_admin");
+    router.push("/admin/login");
+  };
+
+  if (loading) {
+    return (
+      <div className="min-h-screen bg-gray-50 flex items-center justify-center">
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-600"></div>
+      </div>
+    );
+  }
+
+  if (!admin) return null;
+
+  const isOwner = admin.role === "owner";
+  const visibleNav = navItems.filter(item => !item.ownerOnly || isOwner);
+
   return (
     <div className="min-h-screen bg-gray-50 flex">
-      <aside className="w-64 bg-white border-r border-gray-200 fixed h-full overflow-y-auto">
+      {/* Mobile Overlay */}
+      {sidebarOpen && (
+        <div className="fixed inset-0 bg-black/50 z-40 md:hidden" onClick={() => setSidebarOpen(false)} />
+      )}
+
+      {/* Sidebar */}
+      <aside className={`
+        fixed md:sticky top-0 left-0 z-50 h-screen bg-white border-r border-gray-200 
+        w-64 flex flex-col transition-transform duration-300 ease-in-out
+        ${sidebarOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"}
+      `}>
         <div className="p-4 border-b">
-          <h1 className="text-lg font-bold text-green-700">AgriVault</h1>
-          <p className="text-xs text-gray-500">Admin Panel</p>
-        </div>
-        <div className="p-3">
-          <div className="bg-green-50 rounded-lg p-3 mb-3">
-            <p className="text-sm font-semibold text-green-800">{admin.fullName || admin.username}</p>
-            <span className={`text-xs px-2 py-0.5 rounded-full ${isOwner ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-blue-700'}`}>
-              {isOwner ? '👑 Owner' : '👷 Staff'}
+          <div className="flex items-center justify-between">
+            <Link href="/" className="flex items-center gap-2">
+              <span className="text-2xl">🌾</span>
+              <div>
+                <h1 className="font-bold text-green-700 text-lg leading-tight">AgriVault</h1>
+                <p className="text-[10px] text-gray-400">Admin Panel</p>
+              </div>
+            </Link>
+            <button onClick={() => setSidebarOpen(false)} className="md:hidden text-gray-400">✕</button>
+          </div>
+          <div className="mt-3 bg-green-50 rounded-lg p-2">
+            <p className="text-xs text-gray-600">Signed in as</p>
+            <p className="font-semibold text-sm text-gray-800 truncate">{admin.fullName || admin.username}</p>
+            <span className={`inline-block mt-1 text-[10px] px-2 py-0.5 rounded-full ${isOwner ? 'bg-purple-100 text-purple-700' : 'bg-blue-100 text-blue-700'}`}>
+              {isOwner ? '👑 Owner' : '👤 Staff'}
             </span>
           </div>
-          <nav className="space-y-1">
-            {navItems
-              .filter((item) => !item.ownerOnly || isOwner)
-              .map((item) => (
-                <Link
-                  key={item.href}
-                  href={item.href}
-                  className={`flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition ${
-                    pathname === item.href
-                      ? "bg-green-100 text-green-700 font-medium"
-                      : "text-gray-600 hover:bg-gray-100"
-                  }`}
-                >
-                  <span>{item.icon}</span>
-                  {item.label}
-                </Link>
-              ))}
-          </nav>
+        </div>
+
+        <nav className="flex-1 overflow-y-auto p-2 space-y-0.5">
+          {visibleNav.map((item) => {
+            const active = pathname === item.href || pathname.startsWith(item.href + "/");
+            return (
+              <Link
+                key={item.href}
+                href={item.href}
+                onClick={() => setSidebarOpen(false)}
+                className={`flex items-center gap-3 px-3 py-2 rounded-lg text-sm transition ${
+                  active 
+                    ? "bg-green-50 text-green-700 font-medium" 
+                    : "text-gray-600 hover:bg-gray-50"
+                }`}
+              >
+                <span className="text-lg">{item.icon}</span>
+                <span className="truncate">{item.label}</span>
+              </Link>
+            );
+          })}
+        </nav>
+
+        <div className="p-2 border-t">
           <button
             onClick={handleLogout}
-            className="w-full mt-4 flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-red-600 hover:bg-red-50 transition"
+            className="w-full flex items-center gap-3 px-3 py-2 rounded-lg text-sm text-red-600 hover:bg-red-50 transition"
           >
-            <span>🚪</span> Logout
+            <span className="text-lg">🚪</span>
+            <span>Logout</span>
           </button>
         </div>
       </aside>
 
-      <main className="flex-1 ml-64 p-6">{children}</main>
+      {/* Main Content */}
+      <main className="flex-1 min-h-screen">
+        {/* Mobile Header */}
+        <div className="md:hidden bg-white border-b px-4 py-3 flex items-center gap-3 sticky top-0 z-30">
+          <button onClick={() => setSidebarOpen(true)} className="text-xl text-gray-600">☰</button>
+          <span className="font-bold text-green-700">AgriVault Admin</span>
+        </div>
+        <div className="p-4 md:p-6 max-w-7xl mx-auto">
+          {children}
+        </div>
+      </main>
     </div>
   );
 }
