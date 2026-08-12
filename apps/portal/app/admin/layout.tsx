@@ -78,23 +78,26 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const isOwner = admin.role === "owner";
 
   const navItems = [
-    { href: "/admin/revenue", label: "Revenue", icon: "💰", ownerOnly: true },
-    { href: "/admin", label: "Dashboard", icon: "📊", ownerOnly: false },
-    { href: "/admin/farmers", label: "Farmers", icon: "👨‍🌾", ownerOnly: false },
-    { href: "/admin/warehouses", label: "Warehouses", icon: "🏭", ownerOnly: true },
-    { href: "/admin/receipts", label: "Receipts", icon: "📋", ownerOnly: false },
-    { href: "/admin/receipts/new", label: "New Receipt", icon: "➕", ownerOnly: false },
-    { href: "/admin/payments", label: "Payments", icon: "💵", ownerOnly: false },
-    { href: "/admin/payments/new", label: "Record Payment", icon: "💰", ownerOnly: false },
-    { href: "/admin/storage-fees", label: "Storage Fees", icon: "🏭", ownerOnly: true },
-    { href: "/admin/trading", label: "Trading", icon: "💹", ownerOnly: true },
-    { href: "/admin/prices", label: "Price Board", icon: "💎", ownerOnly: true },
-    { href: "/admin/sms", label: "SMS Logs", icon: "📱", ownerOnly: true },
-    { href: "/admin/financing", label: "Input Financing", icon: "🌱", ownerOnly: true },
-    { href: "/admin/reports", label: "Reports", icon: "📊", ownerOnly: true },
-    { href: "/admin/settings", label: "Settings", icon: "⚙️", ownerOnly: false },
-    { href: "/", label: "Back to Portal", icon: "🏠", ownerOnly: false },
-  ];
+  { href: "/admin/revenue", label: "Revenue", icon: "💰", ownerOnly: true },
+  { href: "/admin", label: "Dashboard", icon: "📊", ownerOnly: false },
+  { href: "/admin/farmers", label: "Farmers", icon: "👨‍🌾", ownerOnly: false },
+  { href: "/admin/receipts", label: "Receipts", icon: "📋", ownerOnly: false },
+  { href: "/admin/receipts/new", label: "New Receipt", icon: "➕", ownerOnly: false },
+  { href: "/admin/payments", label: "Payments", icon: "💵", ownerOnly: false },
+  { href: "/admin/payments/new", label: "Record Payment", icon: "💰", ownerOnly: false },
+  { href: "/admin/storage-fees", label: "Storage Fees", icon: "🏭", ownerOnly: true },
+  { href: "/admin/trading", label: "Trading", icon: "💹", ownerOnly: true },
+  { href: "/admin/financing", label: "Input Financing", icon: "🌱", ownerOnly: true },
+  { href: "/admin/buyers", label: "Buyers", icon: "🏪", ownerOnly: true },
+  { href: "/admin/buyer-accounts", label: "Buyer Accounts", icon: "👤", ownerOnly: true },
+  { href: "/admin/buyer-purchases", label: "Purchases", icon: "🛒", ownerOnly: true },
+  { href: "/admin/buyer-leads", label: "Buyer Leads", icon: "📬", ownerOnly: true },
+  { href: "/admin/price-analytics", label: "Price Analytics", icon: "📈", ownerOnly: true },
+  { href: "/admin/prices", label: "Price Board", icon: "💎", ownerOnly: true },
+  { href: "/admin/reports", label: "Reports", icon: "📈", ownerOnly: true },
+  { href: "/admin/sms", label: "SMS Logs", icon: "📱", ownerOnly: true },
+  { href: "/admin/settings", label: "Settings", icon: "⚙️", ownerOnly: false },
+];
 
   return (
     <div className="min-h-screen bg-gray-50 flex">
