@@ -1,3 +1,6 @@
+import { BuyerAccountsModule } from './buyer-accounts/buyer-accounts.module';
+import { BuyerPurchasesModule } from './buyer-purchases/buyer-purchases.module';
+import { PriceHistoryModule } from './price-history/price-history.module';
 import { SmsModule } from './sms/sms.module';
 import { PaymentsModule } from './payments/payments.module';
 import { Module } from '@nestjs/common';
@@ -40,6 +43,9 @@ import { DashboardModule } from './dashboard/dashboard.module';
     BuyersModule,
     InputFinancingModule,
     DashboardModule,
+    BuyerAccountsModule,
+    BuyerPurchasesModule,
+    PriceHistoryModule,
   ],
 })
 export class AppModule {}
