@@ -1,101 +1,297 @@
 "use client";
 
-import { useState, useEffect } from "react";
-import { fetchMarketplaceListings, submitInquiry } from "@/lib/api";
+import { useEffect, useState } from "react";
+import Link from "next/link";
+
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://agrivault-api-486y.onrender.com";
 
 export default function MarketplacePage() {
-  const [listings, setListings] = useState<any[]>([]);
+  const [stock, setStock] = useState<any[]>([]);
+  const [priceChanges, setPriceChanges] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
-  const [inquiryForm, setInquiryForm] = useState<any>(null);
-  const [inquiryData, setInquiryData] = useState({ buyer_name: "", buyer_phone: "", buyer_email: "", message: "" });
-  const [inquirySent, setInquirySent] = useState(false);
+  const [selectedCrop, setSelectedCrop] = useState<any>(null);
+  const [buyer, setBuyer] = useState<any>(null);
+  const [showLoginPrompt, setShowLoginPrompt] = useState(false);
+  const [quantity, setQuantity] = useState("");
+  const [purchaseLoading, setPurchaseLoading] = useState(false);
+  const [purchaseStatus, setPurchaseStatus] = useState("");
 
   useEffect(() => {
-    fetchMarketplaceListings().then((data) => {
-      setListings(data);
-      setLoading(false);
-    });
+    const stored = localStorage.getItem("agri_buyer");
+    if (stored) setBuyer(JSON.parse(stored));
+    fetchData();
   }, []);
 
-  async function handleInquiry(e: React.FormEvent) {
-    e.preventDefault();
-    await submitInquiry({ ...inquiryData, receipt_id: inquiryForm });
-    setInquirySent(true);
-    setTimeout(() => { setInquiryForm(null); setInquirySent(false); }, 3000);
-  }
+  const fetchData = async () => {
+    try {
+      const [stockRes, changesRes] = await Promise.all([
+        fetch(`${API_URL}/company-stock/in-stock`),
+        fetch(`${API_URL}/price-history/changes`),
+      ]);
+      setStock(Array.isArray(await stockRes.json()) ? await stockRes.json() : []);
+      setPriceChanges(Array.isArray(await changesRes.json()) ? await changesRes.json() : []);
+    } catch (e) {
+      console.error(e);
+    } finally {
+      setLoading(false);
+    }
+  };
 
-  if (loading) return <div className="text-center py-20 text-gray-500">Loading marketplace...</div>;
+  const getPriceChange = (cropType: string) => {
+    return priceChanges.find(p => p.crop_type === cropType);
+  };
+
+  const getCommission = (price: number) => {
+    const COMMISSION_PERCENT = 5;
+    const commission = price * (COMMISSION_PERCENT / 100);
+    return { percent: COMMISSION_PERCENT, amount: commission, total: price + commission };
+  };
+
+  const handleBuyClick = (crop: any) => {
+    if (!buyer) {
+      setShowLoginPrompt(true);
+      return;
+    }
+    setSelectedCrop(crop);
+    setQuantity("");
+    setPurchaseStatus("");
+  };
+
+  const handlePurchase = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!buyer || !selectedCrop) return;
+
+    const qty = Number(quantity);
+    if (!qty || qty <= 0 || qty > Number(selectedCrop.net_weight_kg)) {
+      setPurchaseStatus("❌ Invalid quantity");
+      return;
+    }
+
+    setPurchaseLoading(true);
+    const pricePerKg = Number(selectedCrop.purchase_price_per_kg) * 1.2;
+    const { percent } = getCommission(pricePerKg);
+
+    try {
+      const res = await fetch(`${API_URL}/buyer-purchases`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          buyerAccountId: buyer.id,
+          stockId: selectedCrop.id,
+          cropType: selectedCrop.crop_type,
+          variety: selectedCrop.variety,
+          quantityKg: qty,
+          pricePerKg: pricePerKg,
+          commissionPercent: percent,
+        }),
+      });
+
+      if (res.ok) {
+        const data = await res.json();
+        setPurchaseStatus(`✅ Purchase confirmed! Receipt: ${data.receipt_number}`);
+        setTimeout(() => {
+          setSelectedCrop(null);
+          fetchData();
+        }, 2000);
+      } else {
+        setPurchaseStatus("❌ Purchase failed. Try again.");
+      }
+    } catch (e) {
+      setPurchaseStatus("❌ Network error");
+    } finally {
+      setPurchaseLoading(false);
+    }
+  };
 
   return (
-    <div>
-      <h2 className="text-3xl font-bold text-gray-800 mb-2">Buyer Marketplace</h2>
-      <p className="text-gray-500 mb-6">Browse available warehouse inventory. Contact sellers to place bids or arrange export.</p>
-
-      {listings.length === 0 ? (
-        <div className="bg-white rounded-xl shadow p-12 text-center">
-          <p className="text-gray-500 text-lg">No listings available yet.</p>
-          <p className="text-gray-400 text-sm mt-2">Inventory will appear here when intake receipts are marked as STORED.</p>
+    <div className="min-h-screen bg-gray-50">
+      <div className="bg-green-700 text-white py-4 px-4">
+        <div className="max-w-6xl mx-auto flex justify-between items-center">
+          <div className="flex items-center gap-2">
+            <Link href="/" className="text-2xl">🌾</Link>
+            <span className="font-bold text-lg">AgriVault Marketplace</span>
+          </div>
+          <div className="flex gap-4 text-sm items-center">
+            <Link href="/" className="hover:text-green-200">Home</Link>
+            {buyer ? (
+              <>
+                <span className="text-green-200">👤 {buyer.companyName}</span>
+                <Link href="/buyer/dashboard" className="bg-green-600 px-3 py-1 rounded-lg">Dashboard</Link>
+                <button onClick={() => { localStorage.removeItem("agri_buyer"); localStorage.removeItem("agri_buyer_token"); setBuyer(null); }}
+                  className="text-green-200 hover:text-white">Logout</button>
+              </>
+            ) : (
+              <>
+                <Link href="/buyer/login" className="hover:text-green-200">Buyer Login</Link>
+                <Link href="/buyer/register" className="bg-white text-green-700 px-3 py-1 rounded-lg font-medium">Register</Link>
+              </>
+            )}
+          </div>
         </div>
-      ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-          {listings.map((item: any) => (
-            <div key={item.receipt_id} className="bg-white rounded-xl shadow p-5 hover:shadow-lg transition">
-              <div className="flex justify-between items-start mb-3">
-                <div>
-                  <h3 className="font-bold text-lg">{item.crop_type}</h3>
-                  <p className="text-xs text-gray-500 font-mono">{item.receipt_number}</p>
+      </div>
+
+      <div className="max-w-6xl mx-auto px-4 py-8">
+        <div className="flex justify-between items-end mb-6">
+          <div>
+            <h1 className="text-2xl font-bold text-gray-800">🏪 Available Crops for Sale</h1>
+            <p className="text-gray-500">Verified, graded, and warehouse-stored produce from Sierra Leone farmers.</p>
+          </div>
+          {buyer && (
+            <Link href="/buyer/dashboard" className="text-sm text-blue-600 hover:underline">
+              View your purchases →
+            </Link>
+          )}
+        </div>
+
+        {priceChanges.length > 0 && (
+          <div className="bg-white rounded-xl shadow p-4 mb-6 overflow-x-auto">
+            <div className="flex gap-6 text-sm">
+              {priceChanges.map((p) => (
+                <div key={p.crop_type} className="flex items-center gap-2 whitespace-nowrap">
+                  <span className="font-medium text-gray-700">{p.crop_type}:</span>
+                  <span className="font-bold">Le {Number(p.current_price).toLocaleString()}</span>
+                  <span className={`text-xs font-bold ${Number(p.change_percent) >= 0 ? 'text-green-600' : 'text-red-600'}`}>
+                    {Number(p.change_percent) >= 0 ? '▲' : '▼'} {Math.abs(Number(p.change_percent)).toFixed(1)}%
+                  </span>
                 </div>
-                <span className={`px-2 py-1 rounded-full text-xs font-medium ${
-                  item.grade?.includes('A') ? 'bg-emerald-100 text-emerald-800' :
-                  item.grade?.includes('B') ? 'bg-blue-100 text-blue-800' :
-                  item.grade?.includes('C') ? 'bg-amber-100 text-amber-800' :
-                  'bg-gray-100 text-gray-800'
-                }`}>
-                  {item.grade}
-                </span>
-              </div>
+              ))}
+            </div>
+          </div>
+        )}
 
-              <div className="space-y-2 text-sm mb-4">
-                <div className="flex justify-between"><span className="text-gray-500">Net Weight</span><span className="font-semibold">{Number(item.net_weight_kg).toLocaleString()} kg</span></div>
-                <div className="flex justify-between"><span className="text-gray-500">Price/kg</span><span className="font-semibold text-emerald-700">SLL {Number(item.price_per_kg).toFixed(2)}</span></div>
-                <div className="flex justify-between"><span className="text-gray-500">Total Value</span><span className="font-semibold">SLL {Number(item.gross_value).toLocaleString()}</span></div>
-                <div className="flex justify-between"><span className="text-gray-500">Warehouse</span><span className="font-medium">{item.warehouse}</span></div>
-                <div className="flex justify-between"><span className="text-gray-500">District</span><span className="font-medium">{item.district}</span></div>
-                <div className="flex justify-between"><span className="text-gray-500">Farmer</span><span className="font-medium">{item.farmer_name}</span></div>
-              </div>
+        {loading ? (
+          <div className="flex justify-center p-12"><div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-600"></div></div>
+        ) : stock.length === 0 ? (
+          <div className="text-center p-12 bg-white rounded-xl shadow">
+            <p className="text-gray-500">No crops currently available. Check back soon!</p>
+          </div>
+        ) : (
+          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-4">
+            {stock.map((item) => {
+              const pricePerKg = Number(item.purchase_price_per_kg) * 1.2;
+              const { percent, amount, total } = getCommission(pricePerKg);
+              const priceChange = getPriceChange(item.crop_type);
 
-              <button
-                onClick={() => setInquiryForm(item.receipt_id)}
-                className="w-full bg-emerald-600 text-white font-semibold py-2 rounded-lg hover:bg-emerald-700 transition"
-              >
-                Contact to Buy
+              return (
+                <div key={item.id} className="bg-white rounded-xl shadow p-5 hover:shadow-lg transition">
+                  <div className="flex justify-between items-start mb-3">
+                    <span className="bg-green-100 text-green-700 text-xs px-2 py-1 rounded-full font-medium">
+                      {item.crop_type}
+                    </span>
+                    <span className="bg-blue-100 text-blue-700 text-xs px-2 py-1 rounded-full">
+                      {Number(item.net_weight_kg).toFixed(0)} kg
+                    </span>
+                  </div>
+                  <h3 className="font-bold text-gray-800 text-lg mb-1">{item.crop_type} {item.variety || ''}</h3>
+                  <p className="text-sm text-gray-500 mb-3">Warehouse stored • Quality graded</p>
+
+                  {priceChange && (
+                    <div className={`text-xs mb-3 inline-flex items-center gap-1 px-2 py-1 rounded-full ${Number(priceChange.change_percent) >= 0 ? 'bg-green-50 text-green-700' : 'bg-red-50 text-red-700'}`}>
+                      {Number(priceChange.change_percent) >= 0 ? '📈' : '📉'} 
+                      {Math.abs(Number(priceChange.change_percent)).toFixed(1)}% vs last period
+                    </div>
+                  )}
+
+                  <div className="space-y-1 text-sm mb-4 bg-gray-50 p-3 rounded-lg">
+                    <div className="flex justify-between">
+                      <span className="text-gray-500">Base Price:</span>
+                      <span className="font-medium">Le {pricePerKg.toLocaleString()}/kg</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-gray-500">Commission ({percent}%):</span>
+                      <span className="font-medium text-orange-600">+ Le {amount.toLocaleString()}/kg</span>
+                    </div>
+                    <div className="flex justify-between border-t pt-1 mt-1">
+                      <span className="font-bold text-gray-700">You Pay:</span>
+                      <span className="font-bold text-green-700">Le {total.toLocaleString()}/kg</span>
+                    </div>
+                  </div>
+
+                  <button
+                    onClick={() => handleBuyClick(item)}
+                    className="w-full bg-green-600 text-white py-2 rounded-lg hover:bg-green-700 transition font-medium"
+                  >
+                    {buyer ? "Buy Now" : "Login to Buy"}
+                  </button>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </div>
+
+      {showLoginPrompt && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
+          <div className="bg-white rounded-2xl p-6 w-full max-w-sm text-center">
+            <div className="text-4xl mb-3">🔒</div>
+            <h3 className="font-bold text-lg mb-2">Buyer Account Required</h3>
+            <p className="text-gray-500 text-sm mb-4">Register or sign in to purchase crops and track your transactions.</p>
+            <div className="space-y-2">
+              <Link href="/buyer/register" className="block w-full bg-blue-600 text-white py-2 rounded-lg font-medium hover:bg-blue-700">
+                Create Buyer Account
+              </Link>
+              <Link href="/buyer/login" className="block w-full bg-gray-200 text-gray-700 py-2 rounded-lg font-medium hover:bg-gray-300">
+                Sign In
+              </Link>
+              <button onClick={() => setShowLoginPrompt(false)} className="text-sm text-gray-400 hover:underline">
+                Continue browsing
               </button>
             </div>
-          ))}
+          </div>
         </div>
       )}
 
-      {inquiryForm && (
+      {selectedCrop && buyer && (
         <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <div className="bg-white rounded-xl shadow-2xl max-w-md w-full p-6">
-            <h3 className="text-xl font-bold mb-4">Send Inquiry</h3>
-            {inquirySent ? (
-              <div className="text-center py-8">
-                <p className="text-emerald-600 text-lg font-semibold">✅ Inquiry Sent!</p>
-                <p className="text-gray-500 text-sm mt-2">A warehouse manager will contact you shortly.</p>
+          <div className="bg-white rounded-2xl p-6 w-full max-w-md">
+            <h3 className="font-bold text-lg mb-1">Confirm Purchase</h3>
+            <p className="text-sm text-gray-500 mb-4">
+              {selectedCrop.crop_type} {selectedCrop.variety || ''} • Available: {Number(selectedCrop.net_weight_kg).toFixed(0)} kg
+            </p>
+
+            {purchaseStatus && (
+              <div className={`mb-4 p-3 rounded-lg text-sm ${purchaseStatus.startsWith("✅") ? "bg-green-50 text-green-700" : "bg-red-50 text-red-700"}`}>
+                {purchaseStatus}
               </div>
-            ) : (
-              <form onSubmit={handleInquiry} className="space-y-3">
-                <input required placeholder="Your Name" className="w-full border rounded-lg px-3 py-2" value={inquiryData.buyer_name} onChange={e => setInquiryData({...inquiryData, buyer_name: e.target.value})} />
-                <input required placeholder="Phone Number" className="w-full border rounded-lg px-3 py-2" value={inquiryData.buyer_phone} onChange={e => setInquiryData({...inquiryData, buyer_phone: e.target.value})} />
-                <input placeholder="Email (optional)" className="w-full border rounded-lg px-3 py-2" value={inquiryData.buyer_email} onChange={e => setInquiryData({...inquiryData, buyer_email: e.target.value})} />
-                <textarea placeholder="Message (optional)" rows={3} className="w-full border rounded-lg px-3 py-2" value={inquiryData.message} onChange={e => setInquiryData({...inquiryData, message: e.target.value})} />
-                <div className="flex gap-2">
-                  <button type="button" onClick={() => setInquiryForm(null)} className="flex-1 bg-gray-200 text-gray-700 font-semibold py-2 rounded-lg">Cancel</button>
-                  <button type="submit" className="flex-1 bg-emerald-600 text-white font-semibold py-2 rounded-lg hover:bg-emerald-700">Send</button>
-                </div>
-              </form>
             )}
+
+            <form onSubmit={handlePurchase} className="space-y-4">
+              <div>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Quantity (kg) *</label>
+                <input type="number" required min="1" max={Number(selectedCrop.net_weight_kg)}
+                  value={quantity} onChange={e => setQuantity(e.target.value)}
+                  className="w-full px-3 py-2 border rounded-lg" placeholder="e.g. 500" />
+                <p className="text-xs text-gray-400 mt-1">Max: {Number(selectedCrop.net_weight_kg).toFixed(0)} kg</p>
+              </div>
+
+              {quantity && Number(quantity) > 0 && (
+                <div className="bg-gray-50 p-3 rounded-lg space-y-1 text-sm">
+                  <div className="flex justify-between">
+                    <span className="text-gray-500">Base ({(Number(selectedCrop.purchase_price_per_kg) * 1.2).toLocaleString()} × {quantity} kg):</span>
+                    <span>Le {(Number(selectedCrop.purchase_price_per_kg) * 1.2 * Number(quantity)).toLocaleString()}</span>
+                  </div>
+                  <div className="flex justify-between">
+                    <span className="text-gray-500">Commission (5%):</span>
+                    <span className="text-orange-600">+ Le {(Number(selectedCrop.purchase_price_per_kg) * 1.2 * Number(quantity) * 0.05).toLocaleString()}</span>
+                  </div>
+                  <div className="flex justify-between border-t pt-1 font-bold text-gray-800">
+                    <span>Total to Pay:</span>
+                    <span className="text-green-700">Le {(Number(selectedCrop.purchase_price_per_kg) * 1.2 * Number(quantity) * 1.05).toLocaleString()}</span>
+                  </div>
+                </div>
+              )}
+
+              <div className="flex gap-3">
+                <button type="submit" disabled={purchaseLoading}
+                  className="flex-1 bg-green-600 text-white py-2 rounded-lg hover:bg-green-700 font-medium disabled:opacity-50">
+                  {purchaseLoading ? "Processing..." : "Confirm Purchase"}
+                </button>
+                <button type="button" onClick={() => setSelectedCrop(null)}
+                  className="flex-1 bg-gray-200 text-gray-700 py-2 rounded-lg hover:bg-gray-300">
+                  Cancel
+                </button>
+              </div>
+            </form>
           </div>
         </div>
       )}
