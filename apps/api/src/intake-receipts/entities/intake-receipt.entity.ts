@@ -22,4 +22,7 @@ export class IntakeReceipt {
   @Column({ name: 'created_by', nullable: true }) createdBy: string;
   @CreateDateColumn({ name: 'created_at' }) createdAt: Date;
   @Column({ name: 'qr_code_url', nullable: true }) qrCodeUrl: string;
+  // ✅ NEW: Array of base64 crop images for grading evidence
+  @Column({ name: 'crop_images', type: 'text', array: true, nullable: true })
+  cropImages: string[];
 }
