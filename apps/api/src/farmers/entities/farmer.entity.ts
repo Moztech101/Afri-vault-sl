@@ -1,43 +1,37 @@
-import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn, UpdateDateColumn } from 'typeorm';
+
+import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn } from 'typeorm';
 
 @Entity('farmers')
 export class Farmer {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ name: 'first_name' })
-  firstName: string;
+  @Column({ name: 'full_name' })
+  fullName: string;
 
-  @Column({ name: 'last_name' })
-  lastName: string;
+  @Column()
+  phone: string;
 
-  @Column({ name: 'national_id', unique: true })
-  nationalId: string;
+  @Column({ nullable: true })
+  location: string;
 
-  @Column({ name: 'phone_number', unique: true })
-  phoneNumber: string;
+  @Column({ name: 'farm_size', nullable: true })
+  farmSize: string;
 
-  @Column({ name: 'email', nullable: true })
-  email: string;
+  @Column({ name: 'id_number', nullable: true })
+  idNumber: string;
 
-  @Column({ name: 'district' })
-  district: string;
+  // ✅ NEW: Farmer profile photo (base64 or URL)
+  @Column({ name: 'photo_url', nullable: true })
+  photoUrl: string;
 
-  @Column({ name: 'chiefdom' })
-  chiefdom: string;
+  // ✅ NEW: ID card photo (base64 or URL)
+  @Column({ name: 'id_photo_url', nullable: true })
+  idPhotoUrl: string;
 
-  @Column({ name: 'village' })
-  village: string;
-
-  @Column({ name: 'pin', nullable: true })
-  pin: string;
-
-  @Column({ name: 'id_card_image', type: 'text', nullable: true })
-  idCardImage: string;
+  @Column({ default: 'active' })
+  status: string;
 
   @CreateDateColumn({ name: 'created_at' })
   createdAt: Date;
-
-  @UpdateDateColumn({ name: 'updated_at' })
-  updatedAt: Date;
 }
