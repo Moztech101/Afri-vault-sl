@@ -39,7 +39,7 @@ export class FarmersService {
     return result[0];
   }
 
-  async login(dto: { phone: string; password: string }) {
+    async login(dto: any) {
     // Simple password check - in production use bcrypt
     const result = await this.repo.query(
       `SELECT * FROM farmers WHERE phone = $1 AND status = 'active'`,
