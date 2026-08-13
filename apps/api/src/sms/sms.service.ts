@@ -1,82 +1,22 @@
 import { Injectable } from '@nestjs/common';
-import { InjectRepository } from '@nestjs/typeorm';
-import { Repository } from 'typeorm';
-import { SmsLog } from './entities/sms-log.entity';
 
 @Injectable()
 export class SmsService {
-  constructor(@InjectRepository(SmsLog) private readonly repo: Repository<SmsLog>) {}
-
-  async sendSms(farmerId: string, phoneNumber: string, message: string) {
-    // Step 1: Log the SMS
-    const insertResult = await this.repo.query(
-      `INSERT INTO sms_logs (farmer_id, phone_number, message, status) 
-       VALUES ($1, $2, $3, 'pending') RETURNING id`,
-      [farmerId, phoneNumber, message]
-    );
-    const logId = insertResult[0].id;
-
-    // Step 2: Check Termii credentials
-    const apiKey = process.env.TERMII_API_KEY;
-
-    if (!apiKey || apiKey.length < 10) {
-      await this.repo.query(
-        `UPDATE sms_logs SET status = 'simulated', error_message = $1 WHERE id = $2`,
-        ['TERMII_API_KEY not set', logId]
-      );
-      return { success: true, message: 'SMS simulated' };
-    }
-
-    // Step 3: Send via Termii API (no sender ID - uses default)
-    try {
-      const cleanPhone = phoneNumber.replace('+', '').replace(/\s/g, '');
-      const shortMessage = message.length > 150 ? message.substring(0, 147) + '...' : message;
-
-      const response = await fetch('https://api.ng.termii.com/api/sms/send', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          api_key: apiKey,
-          to: cleanPhone,
-          sms: shortMessage,
-          type: 'plain',
-          channel: 'generic',
-        }),
-      });
-
-      const result = await response.json();
-
-      if (response.ok && result.message_id) {
-        await this.repo.query(
-          `UPDATE sms_logs SET status = 'sent', sent_at = NOW(), error_message = NULL WHERE id = $1`,
-          [logId]
-        );
-        return { success: true, message: 'SMS sent via Termii!' };
-      } else {
-        const err = result.message || result.description || JSON.stringify(result);
-        await this.repo.query(
-          `UPDATE sms_logs SET status = 'failed', error_message = $1 WHERE id = $2`,
-          [`Termii: ${err}`, logId]
-        );
-        return { success: false, error: err };
-      }
-    } catch (error: any) {
-      await this.repo.query(
-        `UPDATE sms_logs SET status = 'failed', error_message = $1 WHERE id = $2`,
-        [error.message, logId]
-      );
-      return { success: false, error: error.message };
-    }
+  async sendSms(phone: string, message: string) {
+    // Placeholder for Termii integration
+    console.log(`SMS to ${phone}: ${message}`);
+    return { success: true, messageId: 'placeholder' };
   }
 
-  async getLogsByFarmer(farmerId: string) {
-    return this.repo.query(
-      `SELECT * FROM sms_logs WHERE farmer_id = $1 ORDER BY created_at DESC`,
+  async sendToFarmer(farmerId: string, message: string, farmerRepo: any) {
+    const result = await farmerRepo.query(
+      `SELECT phone, full_name FROM farmers WHERE id = $1`,
       [farmerId]
     );
-  }
-
-  async getAllLogs() {
-    return this.repo.query(`SELECT * FROM sms_logs ORDER BY created_at DESC LIMIT 100`);
+    const farmer = result[0];
+    if (!farmer || !farmer.phone) {
+      return { success: false, error: 'Farmer phone not found' };
+    }
+    return this.sendSms(farmer.phone, message);
   }
 }
