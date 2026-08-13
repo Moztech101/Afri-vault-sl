@@ -1,14 +1,14 @@
 import { Module } from '@nestjs/common';
-import { MarketplaceController } from './marketplace.controller';
-import { MarketplaceService } from './marketplace.service';
 import { TypeOrmModule } from '@nestjs/typeorm';
-import { IntakeReceipt } from '../intake/entities/intake-receipt.entity';
-import { Warehouse } from '../warehouses/entities/warehouse.entity';
+import { CompanyStock } from '../company-stock/entities/company-stock.entity';
 import { Farmer } from '../farmers/entities/farmer.entity';
+import { MarketplaceService } from './marketplace.service';
+import { MarketplaceController } from './marketplace.controller';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([IntakeReceipt, Warehouse, Farmer])],
+  imports: [TypeOrmModule.forFeature([CompanyStock, Farmer])],
   controllers: [MarketplaceController],
   providers: [MarketplaceService],
+  exports: [MarketplaceService],
 })
 export class MarketplaceModule {}
