@@ -52,6 +52,22 @@ export class CompanyStockService {
     return result[0];
   }
 
+  async purchaseFromFarmer(dto: any) {
+    // Buy from farmer and add to company stock
+    const totalCost = Number(dto.netWeightKg) * Number(dto.purchasePricePerKg);
+    return this.create({
+      cropType: dto.cropType,
+      variety: dto.variety,
+      netWeightKg: dto.netWeightKg,
+      purchasePricePerKg: dto.purchasePricePerKg,
+      sellingPricePerKg: dto.sellingPricePerKg || null,
+      totalPurchaseCost: totalCost,
+      status: 'in_stock',
+      warehouseId: dto.warehouseId,
+      receiptId: dto.receiptId,
+    });
+  }
+
   async sellStock(id: string, dto: any) {
     await this.repo.query(
       `UPDATE company_stock 
@@ -73,5 +89,19 @@ export class CompanyStockService {
       FROM company_stock
     `);
     return result[0];
+  }
+
+  async getProfitByCrop() {
+    return this.repo.query(`
+      SELECT 
+        crop_type,
+        COALESCE(SUM(net_weight_kg), 0) as total_kg,
+        COALESCE(SUM(total_purchase_cost), 0) as total_cost,
+        COALESCE(SUM(CASE WHEN status = 'sold' THEN selling_price_per_kg * net_weight_kg ELSE 0 END), 0) as total_revenue,
+        COALESCE(SUM(CASE WHEN status = 'sold' THEN (selling_price_per_kg - purchase_price_per_kg) * net_weight_kg ELSE 0 END), 0) as profit
+      FROM company_stock
+      GROUP BY crop_type
+      ORDER BY profit DESC
+    `);
   }
 }
