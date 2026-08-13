@@ -19,4 +19,9 @@ export class MarketplaceController {
   createInquiry(@Body() data: any) {
     return this.marketplaceService.createInquiry(data);
   }
+
+  @Post('login')
+  login(@Body() dto: any) {
+    return this.marketplaceService.login(dto);
+  }
 }
