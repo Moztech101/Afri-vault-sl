@@ -29,6 +29,21 @@ export class IntakeReceiptsService {
     return result[0] || null;
   }
 
+  async findOne(id: string) {
+    return this.findById(id);
+  }
+
+  async findByReceiptNumber(receiptNumber: string) {
+    const result = await this.repo.query(
+      `SELECT ir.*, f.full_name as farmer_name, f.phone as farmer_phone
+       FROM intake_receipts ir
+       LEFT JOIN farmers f ON ir.farmer_id = f.id
+       WHERE ir.receipt_number = $1`,
+      [receiptNumber]
+    );
+    return result[0] || null;
+  }
+
   async create(dto: any) {
     const receiptNumber = 'AGR-' + Date.now() + '-' + Math.floor(Math.random() * 1000);
     const totalValue = dto.netWeightKg && dto.pricePerKg ? dto.netWeightKg * dto.pricePerKg : null;
