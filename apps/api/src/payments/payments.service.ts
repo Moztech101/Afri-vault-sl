@@ -1,12 +1,16 @@
 import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
+import { Payment } from './entities/payment.entity';
+import { Farmer } from '../farmers/entities/farmer.entity';
 
 @Injectable()
 export class PaymentsService {
   constructor(
-    @InjectRepository('Payment') private readonly repo: Repository<any>,
-    @InjectRepository('Farmer') private readonly farmerRepo: Repository<any>,
+    @InjectRepository(Payment)
+    private readonly repo: Repository<Payment>,
+    @InjectRepository(Farmer)
+    private readonly farmerRepo: Repository<Farmer>,
   ) {}
 
   async findAll() {
@@ -25,6 +29,21 @@ export class PaymentsService {
     );
   }
 
+  async findByReceipt(receiptId: string) {
+    return this.repo.query(
+      `SELECT * FROM payments WHERE receipt_id = $1 ORDER BY created_at DESC`,
+      [receiptId]
+    );
+  }
+
+  async getTotalPaidByFarmer(farmerId: string) {
+    const result = await this.repo.query(
+      `SELECT COALESCE(SUM(amount), 0) as total FROM payments WHERE farmer_id = $1`,
+      [farmerId]
+    );
+    return result[0];
+  }
+
   async create(dto: any) {
     const result = await this.repo.query(
       `INSERT INTO payments (farmer_id, receipt_id, amount, payment_method, notes, status)
@@ -32,14 +51,12 @@ export class PaymentsService {
       [dto.farmerId, dto.receiptId || null, dto.amount, dto.paymentMethod || 'cash', dto.notes || null]
     );
     
-    // Send SMS notification if farmer has phone
     const farmerResult = await this.farmerRepo.query(
       `SELECT phone, full_name FROM farmers WHERE id = $1`,
       [dto.farmerId]
     );
     const farmer = farmerResult[0];
     if (farmer && farmer.phone) {
-      // SMS logic here - use farmer.phone (NOT farmer.phoneNumber)
       console.log(`Would send SMS to ${farmer.phone}: Payment of Le ${dto.amount} received`);
     }
     
