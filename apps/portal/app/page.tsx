@@ -1,4 +1,3 @@
-
 "use client";
 
 import { useEffect, useState } from "react";
@@ -9,8 +8,34 @@ const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://agrivault-api-486y.o
 export default function HomePage() {
   const [stats, setStats] = useState<any>(null);
   const [menuOpen, setMenuOpen] = useState(false);
+  const [serverReady, setServerReady] = useState(false);
+  const [serverMessage, setServerMessage] = useState("Waking up server...");
 
   useEffect(() => {
+    // Wake up Render server first (free tier cold start)
+    const wakeUp = async () => {
+      try {
+        const controller = new AbortController();
+        const timeout = setTimeout(() => controller.abort(), 10000);
+        
+        const res = await fetch(`${API_URL}/health`, { 
+          signal: controller.signal,
+          cache: 'no-store'
+        });
+        
+        clearTimeout(timeout);
+        if (res.ok) {
+          setServerReady(true);
+          setServerMessage("");
+        }
+      } catch (e) {
+        setServerMessage("⏳ Waking up server... (30–60s)");
+        setTimeout(wakeUp, 4000); // Retry every 4 seconds
+      }
+    };
+    wakeUp();
+    
+    // Fetch stats independently
     fetch(`${API_URL}/dashboard/stats`)
       .then(r => r.json())
       .then(data => setStats(data))
@@ -53,6 +78,17 @@ export default function HomePage() {
           </div>
         )}
       </nav>
+
+      {/* Server Wake-Up Banner */}
+      {!serverReady && (
+        <div className="bg-yellow-50 border-b border-yellow-200 px-4 py-2 text-center">
+          <div className="flex items-center justify-center gap-2">
+            <div className="animate-spin rounded-full h-4 w-4 border-b-2 border-yellow-600"></div>
+            <p className="text-sm text-yellow-800 font-medium">{serverMessage}</p>
+          </div>
+          <p className="text-xs text-yellow-600">Render free tier — first visit takes 30–60 seconds</p>
+        </div>
+      )}
 
       {/* Hero */}
       <section className="bg-gradient-to-br from-green-600 to-green-800 text-white py-16 md:py-24 px-4">
