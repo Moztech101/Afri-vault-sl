@@ -3,7 +3,7 @@
 import { useState, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { saveOfflineReceipt, isOnline } from "../../../lib/offline-sync";
+import { saveOfflineReceipt, isOnline } from "@/lib/offline-sync";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://agrivault-api-486y.onrender.com";
 
