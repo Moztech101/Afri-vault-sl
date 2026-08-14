@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { getOfflineCounts, isOnline, syncAll } from "../../../lib/offline-sync";
+import { getOfflineCounts, isOnline, syncAll } from "@/lib/offline-sync";
 
 export default function AgentDashboard() {
   const router = useRouter();
