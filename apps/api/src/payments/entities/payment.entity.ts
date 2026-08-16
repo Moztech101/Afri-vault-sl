@@ -5,24 +5,24 @@ export class Payment {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ name: 'farmer_id' })
-  farmerId: string;
+  @Column({ name: 'farmer_id', nullable: true })
+  farmer_id: string;
 
   @Column({ name: 'receipt_id', nullable: true })
-  receiptId: string;
+  receipt_id: string;
 
-  @Column({ type: 'decimal', precision: 12, scale: 2 })
+  @Column({ type: 'decimal', precision: 12, scale: 2, nullable: true })
   amount: number;
 
   @Column({ name: 'payment_method', nullable: true })
-  paymentMethod: string;
+  payment_method: string;
 
-  @Column({ nullable: true })
+  @Column({ type: 'text', nullable: true })
   notes: string;
 
-  @Column({ default: 'completed' })
+  @Column({ default: 'completed', nullable: true })
   status: string;
 
-  @CreateDateColumn({ name: 'created_at' })
-  createdAt: Date;
+  @CreateDateColumn({ name: 'created_at', nullable: true })
+  created_at: Date;
 }
