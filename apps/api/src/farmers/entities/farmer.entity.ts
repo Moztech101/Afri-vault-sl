@@ -1,4 +1,3 @@
-
 import { Entity, PrimaryGeneratedColumn, Column, CreateDateColumn } from 'typeorm';
 
 @Entity('farmers')
@@ -7,31 +6,29 @@ export class Farmer {
   id: string;
 
   @Column({ name: 'full_name', nullable: true })
-  fullName: string;
+  full_name: string;
 
-  @Column()
+  @Column({ nullable: true })
   phone: string;
 
   @Column({ nullable: true })
   location: string;
 
   @Column({ name: 'farm_size', nullable: true })
-  farmSize: string;
+  farm_size: string;
 
   @Column({ name: 'id_number', nullable: true })
-  idNumber: string;
+  id_number: string;
 
-  // ✅ NEW: Farmer profile photo (base64 or URL)
   @Column({ name: 'photo_url', nullable: true })
-  photoUrl: string;
+  photo_url: string;
 
-  // ✅ NEW: ID card photo (base64 or URL)
   @Column({ name: 'id_photo_url', nullable: true })
-  idPhotoUrl: string;
+  id_photo_url: string;
 
-  @Column({ default: 'active' })
+  @Column({ default: 'active', nullable: true })
   status: string;
 
-  @CreateDateColumn({ name: 'created_at' })
-  createdAt: Date;
+  @CreateDateColumn({ name: 'created_at', nullable: true })
+  created_at: Date;
 }
