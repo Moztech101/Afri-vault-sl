@@ -6,20 +6,20 @@ export class SmsLog {
   id: string;
 
   @Column({ name: 'farmer_id', nullable: true })
-  farmerId: string;
+  farmer_id: string;
 
   @Column({ nullable: true })
   phone: string;
 
-  @Column()
+  @Column({ type: 'text', nullable: true })
   message: string;
 
-  @Column({ default: 'pending' })
+  @Column({ default: 'pending', nullable: true })
   status: string;
 
-  @Column({ name: 'provider_response', nullable: true })
-  providerResponse: string;
+  @Column({ name: 'provider_response', type: 'text', nullable: true })
+  provider_response: string;
 
-  @CreateDateColumn({ name: 'created_at' })
-  createdAt: Date;
+  @CreateDateColumn({ name: 'created_at', nullable: true })
+  created_at: Date;
 }
