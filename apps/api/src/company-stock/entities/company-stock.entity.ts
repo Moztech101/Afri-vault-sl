@@ -5,13 +5,13 @@ export class CompanyStock {
   @PrimaryGeneratedColumn('uuid')
   id: string;
 
-  @Column({ name: 'crop_type' })
-  cropType: string;
+  @Column({ name: 'crop_type', nullable: true })
+  crop_type: string;
 
   @Column({ nullable: true })
   variety: string;
 
-  @Column({ name: 'net_weight_kg', type: 'decimal', precision: 10, scale: 2 })
+  @Column({ name: 'net_weight_kg', type: 'decimal', precision: 10, scale: 2, nullable: true })
   netWeightKg: number;
 
   @Column({ name: 'purchase_price_per_kg', type: 'decimal', precision: 10, scale: 2, nullable: true })
@@ -23,24 +23,24 @@ export class CompanyStock {
   @Column({ name: 'total_purchase_cost', type: 'decimal', precision: 12, scale: 2, nullable: true })
   totalPurchaseCost: number;
 
-  @Column({ default: 'in_stock' })
+  @Column({ default: 'in_stock', nullable: true })
   status: string;
 
   @Column({ name: 'buyer_id', nullable: true })
-  buyerId: string;
+  buyer_id: string;
 
   @Column({ name: 'sale_date', nullable: true })
-  saleDate: Date;
+  sale_date: Date;
 
   @Column({ name: 'warehouse_id', nullable: true })
-  warehouseId: string;
+  warehouse_id: string;
 
   @Column({ name: 'receipt_id', nullable: true })
-  receiptId: string;
+  receipt_id: string;
 
-  @Column({ name: 'product_image', nullable: true })
-  productImage: string;
+  @Column({ name: 'product_image', type: 'text', nullable: true })
+  product_image: string;
 
-  @CreateDateColumn({ name: 'created_at' })
-  createdAt: Date;
+  @CreateDateColumn({ name: 'created_at', nullable: true })
+  created_at: Date;
 }
