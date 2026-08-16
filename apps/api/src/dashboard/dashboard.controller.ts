@@ -9,4 +9,8 @@ export class DashboardController {
   getStats() {
     return this.service.getStats();
   }
+  @Get('health')
+health() {
+  return { status: 'ok', timestamp: new Date().toISOString() };
+ }
 }
