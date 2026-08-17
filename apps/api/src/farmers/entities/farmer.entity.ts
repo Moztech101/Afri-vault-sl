@@ -12,6 +12,9 @@ export class Farmer {
   phone: string;
 
   @Column({ nullable: true })
+  pin: string;
+
+  @Column({ nullable: true })
   location: string;
 
   @Column({ name: 'farm_size', nullable: true })
