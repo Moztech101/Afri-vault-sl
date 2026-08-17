@@ -18,6 +18,21 @@ export class AppController {
   @Get('health')
   health() {
     return { status: 'ok', timestamp: new Date().toISOString() };
+  @Post('auth/login')
+  async adminLogin(@Body() body: { username: string; password: string }) {
+    if (body.username === 'admin' && body.password === 'agrivault2026') {
+     return {
+      success: true,
+      admin: {
+        id: 'owner-001',
+        username: 'admin',
+        fullName: 'AgriVault Owner',
+        role: 'owner',
+      },
+    };
+  }
+  return { success: false, message: 'Invalid username or password' };
+}
   }
 
   @Get('dashboard/stats')
