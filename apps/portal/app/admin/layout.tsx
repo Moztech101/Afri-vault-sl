@@ -33,65 +33,54 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const pathname = usePathname();
   const [admin, setAdmin] = useState<any>(null);
   const [loading, setLoading] = useState(true);
-  const [serverWaking, setServerWaking] = useState(false);
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   useEffect(() => {
-  const stored = localStorage.getItem("agri_admin");
-  if (!stored) {
-    router.push("/admin/login");
-    return;
-  }
-  
-  try {
-    const a = JSON.parse(stored);
-    setAdmin(a);
-    setLoading(false);
-  } catch (e) {
-    localStorage.removeItem("agri_admin");
-    router.push("/admin/login");
-  }
-}, [router]);
+    // CRITICAL FIX: Always stop loading after max 2 seconds
+    const timeout = setTimeout(() => {
+      setLoading(false);
+    }, 2000);
 
-  const checkServer = async () => {
-    try {
-      const controller = new AbortController();
-      const timeout = setTimeout(() => controller.abort(), 8000);
-      
-      const res = await fetch(`${API_URL}/health`, { 
-        signal: controller.signal,
-        cache: 'no-store'
-      });
-      
+    const stored = localStorage.getItem("agri_admin");
+    if (!stored) {
       clearTimeout(timeout);
-      if (res.ok) {
-        setLoading(false);
-        setServerWaking(false);
-      }
-    } catch (e) {
-      // Server is asleep, show wake-up message and retry
-      setServerWaking(true);
-      setTimeout(checkServer, 5000); // Retry every 5 seconds
+      router.push("/admin/login");
+      return;
     }
-  };
+
+    try {
+      const a = JSON.parse(stored);
+      // Basic validation - must have username and role
+      if (!a.username || !a.role) {
+        localStorage.removeItem("agri_admin");
+        clearTimeout(timeout);
+        router.push("/admin/login");
+        return;
+      }
+      setAdmin(a);
+      setLoading(false);
+      clearTimeout(timeout);
+    } catch (e) {
+      localStorage.removeItem("agri_admin");
+      clearTimeout(timeout);
+      router.push("/admin/login");
+    }
+
+    return () => clearTimeout(timeout);
+  }, [router]);
 
   const handleLogout = () => {
     localStorage.removeItem("agri_admin");
     router.push("/admin/login");
   };
 
-  if (loading || serverWaking) {
+  // NEVER show loading for more than 2 seconds
+  if (loading) {
     return (
       <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-4">
         <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-600 mb-4"></div>
-        <p className="text-gray-600 font-medium">
-          {serverWaking ? "⏳ Waking up server... (Render free tier)" : "Loading..."}
-        </p>
-        {serverWaking && (
-          <p className="text-xs text-gray-400 mt-2 text-center max-w-xs">
-            This takes 30–60 seconds on first visit. The server was sleeping.
-          </p>
-        )}
+        <p className="text-gray-600 font-medium">Loading admin panel...</p>
+        <p className="text-xs text-gray-400 mt-2">If this takes too long, <button onClick={() => { localStorage.removeItem('agri_admin'); window.location.href = '/admin/login'; }} className="text-green-600 underline">click here to re-login</button></p>
       </div>
     );
   }
