@@ -37,17 +37,21 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   useEffect(() => {
-    const stored = localStorage.getItem("agri_admin");
-    if (!stored) {
-      router.push("/admin/login");
-      return;
-    }
+  const stored = localStorage.getItem("agri_admin");
+  if (!stored) {
+    router.push("/admin/login");
+    return;
+  }
+  
+  try {
     const a = JSON.parse(stored);
     setAdmin(a);
-    
-    // Ping server to wake it up
-    checkServer();
-  }, [router]);
+    setLoading(false);
+  } catch (e) {
+    localStorage.removeItem("agri_admin");
+    router.push("/admin/login");
+  }
+}, [router]);
 
   const checkServer = async () => {
     try {
