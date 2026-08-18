@@ -1,4 +1,4 @@
-import { Controller, Get } from '@nestjs/common';
+import { Controller, Get, Post, Body } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { Farmer } from './farmers/entities/farmer.entity';
@@ -18,21 +18,22 @@ export class AppController {
   @Get('health')
   health() {
     return { status: 'ok', timestamp: new Date().toISOString() };
+  }
+
   @Post('auth/login')
   async adminLogin(@Body() body: { username: string; password: string }) {
     if (body.username === 'admin' && body.password === 'agrivault2026') {
-     return {
-      success: true,
-      admin: {
-        id: 'owner-001',
-        username: 'admin',
-        fullName: 'AgriVault Owner',
-        role: 'owner',
-      },
-    };
-  }
-  return { success: false, message: 'Invalid username or password' };
-}
+      return {
+        success: true,
+        admin: {
+          id: 'owner-001',
+          username: 'admin',
+          fullName: 'AgriVault Owner',
+          role: 'owner',
+        },
+      };
+    }
+    return { success: false, message: 'Invalid username or password' };
   }
 
   @Get('dashboard/stats')
@@ -43,6 +44,12 @@ export class AppController {
     const stock = await this.stockRepo.find({ where: { status: 'in_stock' } });
     const totalRevenue = payments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
     const inventoryValue = stock.reduce((sum, s) => sum + (Number(s.netWeightKg || 0) * Number(s.purchasePricePerKg || 0)), 0);
-    return { farmers: { total: farmers }, receipts: { total: receipts }, payments: { total: payments.length, totalAmount: totalRevenue }, inventory: { total: stock.length, value: inventoryValue }, totalRevenue: totalRevenue };
+    return {
+      farmers: { total: farmers },
+      receipts: { total: receipts },
+      payments: { total: payments.length, totalAmount: totalRevenue },
+      inventory: { total: stock.length, value: inventoryValue },
+      totalRevenue: totalRevenue,
+    };
   }
 }
