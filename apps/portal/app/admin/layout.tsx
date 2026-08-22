@@ -35,7 +35,15 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const [loading, setLoading] = useState(true);
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
+  const isLoginPage = pathname === "/admin/login";
+
   useEffect(() => {
+    // Login page manages its own state — skip the auth gate entirely
+    if (isLoginPage) {
+      setLoading(false);
+      return;
+    }
+
     // CRITICAL FIX: Always stop loading after max 2 seconds
     const timeout = setTimeout(() => {
       setLoading(false);
@@ -43,6 +51,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
     const stored = localStorage.getItem("agri_admin");
     if (!stored) {
+      setLoading(false);
       clearTimeout(timeout);
       router.push("/admin/login");
       return;
@@ -53,6 +62,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       // Basic validation - must have username and role
       if (!a.username || !a.role) {
         localStorage.removeItem("agri_admin");
+        setLoading(false);
         clearTimeout(timeout);
         router.push("/admin/login");
         return;
@@ -62,17 +72,23 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       clearTimeout(timeout);
     } catch (e) {
       localStorage.removeItem("agri_admin");
+      setLoading(false);
       clearTimeout(timeout);
       router.push("/admin/login");
     }
 
     return () => clearTimeout(timeout);
-  }, [router]);
+  }, [router, isLoginPage]);
 
   const handleLogout = () => {
     localStorage.removeItem("agri_admin");
     router.push("/admin/login");
   };
+
+  // Login page renders its own UI, untouched by the sidebar/auth chrome
+  if (isLoginPage) {
+    return <>{children}</>;
+  }
 
   // NEVER show loading for more than 2 seconds
   if (loading) {
