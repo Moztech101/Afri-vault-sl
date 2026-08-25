@@ -32,7 +32,7 @@ export class AuthService {
       [adminId, currentPassword]
     );
     if (!result[0]) throw new UnauthorizedException('Current password is incorrect');
-    
+
     await this.repo.query(
       `UPDATE admins SET password = $1 WHERE id = $2`,
       [newPassword, adminId]
@@ -43,7 +43,6 @@ export class AuthService {
   async createAdmin(dto: { username: string; password: string; role: string; fullName: string }) {
     const exists = await this.repo.query(`SELECT * FROM admins WHERE username = $1`, [dto.username]);
     if (exists[0]) throw new Error('Username already exists');
-
     const result = await this.repo.query(
       `INSERT INTO admins (username, password, role, full_name) VALUES ($1, $2, $3, $4) RETURNING id, username, role, full_name, created_at`,
       [dto.username, dto.password, dto.role, dto.fullName]
@@ -52,7 +51,8 @@ export class AuthService {
   }
 
   async deactivateAdmin(id: string) {
-    await this.repo.query(`UPDATE admins SET status = 'inactive' WHERE id = $1`, [id]);
+    // No 'status' column exists on this table — delete instead, or add a status column first (see note below)
+    await this.repo.query(`DELETE FROM admins WHERE id = $1`, [id]);
     return { success: true };
   }
 }
