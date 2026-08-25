@@ -19,7 +19,7 @@ import { BuyerAccount } from './buyer-accounts/entities/buyer-account.entity';
       type: 'postgres',
       url: process.env.DATABASE_URL,
       autoLoadEntities: true,
-      synchronize: true,
+      synchronize: false,
       ssl: process.env.NODE_ENV === 'production' ? { rejectUnauthorized: false } : false,
     }),
     TypeOrmModule.forFeature([Farmer, IntakeReceipt, Payment, CompanyStock, BuyerAccount]),
