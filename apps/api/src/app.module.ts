@@ -6,6 +6,7 @@ import { IntakeReceiptsModule } from './intake-receipts/intake-receipts.module';
 import { PaymentsModule } from './payments/payments.module';
 import { CompanyStockModule } from './company-stock/company-stock.module';
 import { BuyerAccountsModule } from './buyer-accounts/buyer-accounts.module';
+import { AuthModule } from './auth/auth.module';
 import { Farmer } from './farmers/entities/farmer.entity';
 import { IntakeReceipt } from './intake-receipts/entities/intake-receipt.entity';
 import { Payment } from './payments/entities/payment.entity';
@@ -27,8 +28,9 @@ import { BuyerAccount } from './buyer-accounts/entities/buyer-account.entity';
     PaymentsModule,
     CompanyStockModule,
     BuyerAccountsModule,
+    AuthModule,
   ],
-  controllers: [AppController],  // <-- MUST include this
+  controllers: [AppController],
   providers: [],
 })
 export class AppModule {}
