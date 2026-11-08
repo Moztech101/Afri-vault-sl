@@ -9,10 +9,10 @@ export class IntakeReceiptsService {
 
   async findAll() {
     return this.repo.query(`
-      SELECT ir.*, f.full_name as farmer_name, f.phone as farmer_phone, w.name as warehouse_name
+      SELECT ir.*, f.full_name as farmer_name, f.phone as farmer_phone, w.warehouse_name as warehouse_name
       FROM intake_receipts ir
-      LEFT JOIN farmers f ON ir.farmer_id = f.id
-      LEFT JOIN warehouses w ON ir.warehouse_id = w.id
+      LEFT JOIN farmers f ON ir.farmer_id = f.id::text
+      LEFT JOIN warehouses w ON ir.warehouse_id = w.id::text
       ORDER BY ir.created_at DESC
     `);
   }
@@ -37,7 +37,7 @@ export class IntakeReceiptsService {
     const result = await this.repo.query(
       `SELECT ir.*, f.full_name as farmer_name, f.phone as farmer_phone
        FROM intake_receipts ir
-       LEFT JOIN farmers f ON ir.farmer_id = f.id
+       LEFT JOIN farmers f ON ir.farmer_id = f.id::text
        WHERE ir.receipt_number = $1`,
       [receiptNumber]
     );
@@ -47,9 +47,9 @@ export class IntakeReceiptsService {
   async create(dto: any) {
     const receiptNumber = 'AGR-' + Date.now() + '-' + Math.floor(Math.random() * 1000);
     const totalValue = dto.netWeightKg && dto.pricePerKg ? dto.netWeightKg * dto.pricePerKg : null;
-    
+
     const result = await this.repo.query(
-      `INSERT INTO intake_receipts 
+      `INSERT INTO intake_receipts
        (receipt_number, farmer_id, crop_type, variety, net_weight_kg, price_per_kg, total_value, warehouse_id, crop_images)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9) RETURNING *`,
       [
@@ -69,7 +69,7 @@ export class IntakeReceiptsService {
 
   async getStats() {
     const result = await this.repo.query(`
-      SELECT 
+      SELECT
         COUNT(*) as total_receipts,
         COALESCE(SUM(net_weight_kg), 0) as total_kg,
         COALESCE(SUM(total_value), 0) as total_value,
