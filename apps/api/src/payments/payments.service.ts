@@ -14,13 +14,13 @@ export class PaymentsService {
   ) {}
 
   async findAll() {
-    return this.repo.query(`
-      SELECT p.*, f.full_name as farmer_name
-      FROM payments p
-      LEFT JOIN farmers f ON p.farmer_id = f.id
-      ORDER BY p.created_at DESC
-    `);
-  }
+  return this.repo.query(`
+    SELECT p.*, f.full_name as farmer_name
+    FROM payments p
+    LEFT JOIN farmers f ON p.farmer_id = f.id::text
+    ORDER BY p.created_at DESC
+  `);
+}
 
   async findByFarmer(farmerId: string) {
     return this.repo.query(
