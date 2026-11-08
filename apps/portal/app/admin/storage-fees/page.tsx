@@ -4,6 +4,32 @@ import { useEffect, useState } from "react";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://agrivault-api-486y.onrender.com";
 
+// Safe fetch: always returns an array, never throws
+async function fetchList(url: string): Promise<any[]> {
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return [];
+    const data = await res.json();
+    return Array.isArray(data) ? data : [];
+  } catch {
+    return [];
+  }
+}
+
+// Safe fetch for a single object (like stats)
+async function fetchObject(url: string): Promise<any | null> {
+  try {
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const data = await res.json();
+    return data && typeof data === "object" && !Array.isArray(data) ? data : null;
+  } catch {
+    return null;
+  }
+}
+
+const money = (v: any) => `Le ${Number(v || 0).toLocaleString()}`;
+
 export default function StorageFeesPage() {
   const [fees, setFees] = useState<any[]>([]);
   const [farmers, setFarmers] = useState<any[]>([]);
@@ -13,23 +39,15 @@ export default function StorageFeesPage() {
   const [recalculating, setRecalculating] = useState(false);
 
   const fetchData = async () => {
-    const [feesRes, farmersRes, receiptsRes, statsRes] = await Promise.all([
-      fetch(`${API_URL}/storage-fees`),
-      fetch(`${API_URL}/farmers`),
-      fetch(`${API_URL}/intake-receipts`),
-      fetch(`${API_URL}/storage-fees/stats`),
-    ]);
-    
     const [feesData, farmersData, receiptsData, statsData] = await Promise.all([
-      feesRes.json(),
-      farmersRes.json(),
-      receiptsRes.json(),
-      statsRes.json(),
+      fetchList(`${API_URL}/storage-fees`),
+      fetchList(`${API_URL}/farmers`),
+      fetchList(`${API_URL}/intake-receipts`),
+      fetchObject(`${API_URL}/storage-fees/stats`),
     ]);
-
-    setFees(Array.isArray(feesData) ? feesData : []);
-    setFarmers(Array.isArray(farmersData) ? farmersData : []);
-    setReceipts(Array.isArray(receiptsData) ? receiptsData : []);
+    setFees(feesData);
+    setFarmers(farmersData);
+    setReceipts(receiptsData);
     setStats(statsData);
     setLoading(false);
   };
@@ -38,49 +56,53 @@ export default function StorageFeesPage() {
     fetchData();
   }, []);
 
-  const getFarmerName = (farmerId: string) => {
+  const getFarmerName = (farmerId?: string | null) => {
+    if (!farmerId) return "-";
     const f = farmers.find((farmer) => farmer.id === farmerId);
-    return f ? `${f.firstName} ${f.lastName}` : farmerId;
+    return f?.full_name || f?.fullName || farmerId.slice(0, 8);
   };
 
-  const getReceiptNumber = (receiptId: string) => {
+  const getReceiptNumber = (receiptId?: string | null) => {
+    if (!receiptId) return "-";
     const r = receipts.find((receipt) => receipt.id === receiptId);
-    return r ? r.receiptNumber : receiptId.slice(0, 8);
+    return r?.receipt_number || r?.receiptNumber || receiptId.slice(0, 8);
   };
 
-  const markAsPaid = async (receiptId: string) => {
-    if (!confirm('Mark this storage fee as paid?')) return;
+  const markAsPaid = async (receiptId?: string | null) => {
+    if (!receiptId) return alert("This fee has no receipt linked.");
+    if (!confirm("Mark this storage fee as paid?")) return;
     try {
-      const res = await fetch(`${API_URL}/storage-fees/pay/${receiptId}`, {
-        method: 'POST',
-      });
+      const res = await fetch(`${API_URL}/storage-fees/pay/${receiptId}`, { method: "POST" });
       if (res.ok) {
         await fetchData();
       } else {
-        alert('Failed to mark as paid');
+        alert("Failed to mark as paid");
       }
     } catch (e) {
-      alert('Network error');
+      alert("Network error");
     }
   };
 
   const recalculateFees = async () => {
     setRecalculating(true);
     try {
-      const res = await fetch(`${API_URL}/storage-fees/recalculate`, {
-        method: 'POST',
-      });
+      const res = await fetch(`${API_URL}/storage-fees/recalculate`, { method: "POST" });
       const data = await res.json();
-      alert(data.message);
+      alert(data?.message || "Done");
       await fetchData();
     } catch (e) {
-      alert('Failed to recalculate');
+      alert("Failed to recalculate");
     } finally {
       setRecalculating(false);
     }
   };
 
-  if (loading) return <div className="flex justify-center p-12"><div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-600"></div></div>;
+  if (loading)
+    return (
+      <div className="flex justify-center p-12">
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-600"></div>
+      </div>
+    );
 
   return (
     <div>
@@ -91,33 +113,35 @@ export default function StorageFeesPage() {
           disabled={recalculating}
           className="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-blue-700 transition disabled:opacity-50"
         >
-          {recalculating ? 'Recalculating...' : '🔄 Recalculate Fees'}
+          {recalculating ? "Recalculating..." : "🔄 Recalculate Fees"}
         </button>
       </div>
-      <p className="text-gray-500 mb-6">Revenue from warehouse storage — Le 100 per kg per month. Auto-compounds after 30 days.</p>
+      <p className="text-gray-500 mb-6">
+        Revenue from warehouse storage — Le 100 per kg per month. Auto-compounds after 30 days.
+      </p>
 
       {stats && (
-        <div className="grid grid-cols-4 gap-4 mb-6">
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
           <div className="bg-blue-50 rounded-xl p-4 text-center">
             <p className="text-xs text-blue-600 font-medium">Total Fees</p>
-            <p className="text-lg font-bold text-blue-800">Le {Number(stats.total_fees).toLocaleString()}</p>
+            <p className="text-lg font-bold text-blue-800">{money(stats.total_fees)}</p>
           </div>
           <div className="bg-orange-50 rounded-xl p-4 text-center">
             <p className="text-xs text-orange-600 font-medium">Pending</p>
-            <p className="text-lg font-bold text-orange-800">Le {Number(stats.pending_fees).toLocaleString()}</p>
+            <p className="text-lg font-bold text-orange-800">{money(stats.pending_fees)}</p>
           </div>
           <div className="bg-green-50 rounded-xl p-4 text-center">
             <p className="text-xs text-green-600 font-medium">Paid</p>
-            <p className="text-lg font-bold text-green-800">Le {Number(stats.paid_fees).toLocaleString()}</p>
+            <p className="text-lg font-bold text-green-800">{money(stats.paid_fees)}</p>
           </div>
           <div className="bg-purple-50 rounded-xl p-4 text-center">
             <p className="text-xs text-purple-600 font-medium">Receipts</p>
-            <p className="text-lg font-bold text-purple-800">{stats.total_receipts}</p>
+            <p className="text-lg font-bold text-purple-800">{stats.total_receipts ?? 0}</p>
           </div>
         </div>
       )}
 
-      <div className="bg-white rounded-xl shadow overflow-hidden">
+      <div className="bg-white rounded-xl shadow overflow-x-auto">
         <table className="w-full text-left text-sm">
           <thead className="bg-gray-50">
             <tr>
@@ -135,20 +159,28 @@ export default function StorageFeesPage() {
           <tbody>
             {fees.map((fee) => (
               <tr key={fee.id} className="border-t hover:bg-gray-50">
-                <td className="px-4 py-3">{new Date(fee.created_at).toLocaleDateString()}</td>
+                <td className="px-4 py-3">
+                  {fee.created_at ? new Date(fee.created_at).toLocaleDateString() : "-"}
+                </td>
                 <td className="px-4 py-3 font-medium">{getFarmerName(fee.farmer_id)}</td>
                 <td className="px-4 py-3 font-mono text-xs">{getReceiptNumber(fee.receipt_id)}</td>
-                <td className="px-4 py-3">{Number(fee.net_weight_kg).toFixed(1)} kg</td>
-                <td className="px-4 py-3">Le {Number(fee.rate_per_kg_per_month).toLocaleString()}/kg</td>
-                <td className="px-4 py-3">{fee.months_stored}</td>
-                <td className="px-4 py-3 font-bold text-orange-600">Le {Number(fee.total_fee).toLocaleString()}</td>
+                <td className="px-4 py-3">{Number(fee.net_weight_kg || 0).toFixed(1)} kg</td>
+                <td className="px-4 py-3">{money(fee.fee_per_kg_per_month)}/kg</td>
+                <td className="px-4 py-3">{fee.months_stored ?? "-"}</td>
+                <td className="px-4 py-3 font-bold text-orange-600">{money(fee.total_fee)}</td>
                 <td className="px-4 py-3">
-                  <span className={`px-2 py-1 rounded-full text-xs font-medium ${fee.status === 'pending' ? 'bg-orange-100 text-orange-700' : 'bg-green-100 text-green-700'}`}>
-                    {fee.status === 'pending' ? 'Due' : 'Paid'}
+                  <span
+                    className={`px-2 py-1 rounded-full text-xs font-medium ${
+                      fee.status === "pending"
+                        ? "bg-orange-100 text-orange-700"
+                        : "bg-green-100 text-green-700"
+                    }`}
+                  >
+                    {fee.status === "pending" ? "Due" : "Paid"}
                   </span>
                 </td>
                 <td className="px-4 py-3">
-                  {fee.status === 'pending' && (
+                  {fee.status === "pending" && (
                     <button
                       onClick={() => markAsPaid(fee.receipt_id)}
                       className="bg-green-600 text-white text-xs px-3 py-1 rounded-lg hover:bg-green-700 transition"
