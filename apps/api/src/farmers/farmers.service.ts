@@ -25,25 +25,36 @@ export class FarmersService {
     return '232' + digits;
   }
 
-  create(createFarmerDto: any) {
-    const normalized = {
-      ...createFarmerDto,
-      phone: this.normalizePhone(createFarmerDto.phone),
+    async create(dto: any) {
+    // Accept both camelCase (from forms) and snake_case keys
+    const pick = (...keys: string[]) => {
+      for (const k of keys) {
+        if (dto[k] !== undefined && dto[k] !== null && dto[k] !== '') return dto[k];
+      }
+      return null;
     };
-    const farmer = this.farmerRepository.create(normalized);
-    return this.farmerRepository.save(farmer);
-  }
 
-  findAll() {
-    return this.farmerRepository.find();
-  }
+    const rawPhone = pick('phone', 'phoneNumber', 'phone_number');
+    const digits = rawPhone ? String(rawPhone).replace(/[^\d]/g, '') : '';
+    const phone = digits
+      ? digits.startsWith('232') ? digits : digits.startsWith('0') ? '232' + digits.slice(1) : '232' + digits
+      : null;
 
-  findOne(id: string) {
-    return this.farmerRepository.findOne({ where: { id } });
+    const rows = await this.farmerRepository.query(
+      `INSERT INTO farmers
+         (id, full_name, phone, location, farm_size, id_number, photo_url, id_photo_url, pin, status, created_at)
+       VALUES (gen_random_uuid(), $1, $2, $3, $4, $5, $6, $7, $8, 'active', NOW())
+       RETURNING *`,
+      [
+        pick('full_name', 'fullName', 'name'),
+        phone,
+        pick('location', 'village', 'address'),
+        pick('farm_size', 'farmSize'),
+        pick('id_number', 'idNumber'),
+        pick('photo_url', 'photoUrl'),
+        pick('id_photo_url', 'idPhotoUrl'),
+        pick('pin', 'PIN'),
+      ]
+    );
+    return rows[0];
   }
-
-  findByPhone(phone: string) {
-    const normalized = this.normalizePhone(phone);
-    return this.farmerRepository.findOne({ where: { phone: normalized } });
-  }
-}
