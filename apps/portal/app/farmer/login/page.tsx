@@ -18,26 +18,36 @@ export default function FarmerLogin() {
     setError("");
 
     try {
-      // Fetch all farmers and find match
-      const res = await fetch(`${API_URL}/farmers`);
-      const farmers = await res.json();
+      // The server checks the phone and PIN, so PINs never reach the browser
+      const res = await fetch(`${API_URL}/farmers/login`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ phone: phone.trim(), pin: pin.trim() }),
+      });
 
-      if (!Array.isArray(farmers)) {
+      if (!res.ok) {
         setError("Unable to connect to server");
-        setLoading(false);
         return;
       }
 
-      const farmer = farmers.find(
-        (f: any) =>
-          f.phoneNumber === phone &&
-          f.pin === pin
-      );
+      const data = await res.json();
 
-      if (farmer) {
-        // Store farmer data in localStorage
-        localStorage.setItem("agri_farmer", JSON.stringify(farmer));
-        // Redirect to dashboard
+      if (data && data.success && data.farmer) {
+        const f = data.farmer;
+        // Store the farmer (with a few alias names so other pages keep working)
+        localStorage.setItem(
+          "agri_farmer",
+          JSON.stringify({
+            id: f.id,
+            fullName: f.fullName,
+            full_name: f.fullName,
+            phone: f.phone,
+            phoneNumber: f.phone,
+            location: f.location,
+            farmSize: f.farmSize,
+            farm_size: f.farmSize,
+          })
+        );
         router.push("/farmer/dashboard");
       } else {
         setError("Invalid phone number or PIN");
@@ -66,9 +76,7 @@ export default function FarmerLogin() {
 
         <form onSubmit={handleLogin} className="space-y-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              Phone Number
-            </label>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Phone Number</label>
             <input
               type="tel"
               value={phone}
@@ -80,9 +88,7 @@ export default function FarmerLogin() {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">
-              PIN
-            </label>
+            <label className="block text-sm font-medium text-gray-700 mb-1">PIN</label>
             <input
               type="password"
               value={pin}
