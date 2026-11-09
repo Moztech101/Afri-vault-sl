@@ -43,8 +43,13 @@ export default function AdminFarmers() {
   return (
     <div>
       <div className="flex justify-between items-center mb-6">
-        <h1 className="text-2xl font-bold text-gray-800">Registered Farmers</h1>
-        <span className="text-sm text-gray-500">{farmers.length} total</span>
+           <h1 className="text-2xl font-bold text-gray-800">Registered Farmers</h1>
+        <div className="flex items-center gap-3">
+          <span className="text-sm text-gray-500">{farmers.length} total</span>
+          <a href="/admin/farmers/new" className="bg-green-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-green-700">
+            + Register Farmer
+          </a>
+        </div>
       </div>
       <input
         type="text"
