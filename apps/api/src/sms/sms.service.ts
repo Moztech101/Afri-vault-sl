@@ -13,10 +13,10 @@ export class SmsService {
     private readonly farmerRepo: Repository<Farmer>,
   ) {}
 
-  async sendSms(phone: string, message: string) {
+  async sendSms(phone: string, message: string, farmerId?: string) {
     const result = await this.repo.query(
-      `INSERT INTO sms_logs (phone, message, status) VALUES ($1, $2, 'sent') RETURNING *`,
-      [phone, message]
+      `INSERT INTO sms_logs (farmer_id, phone, message, status) VALUES ($1, $2, $3, 'sent') RETURNING *`,
+      [farmerId || null, phone, message]
     );
     console.log(`SMS to ${phone}: ${message}`);
     return { success: true, messageId: result[0]?.id || 'placeholder' };
@@ -31,14 +31,14 @@ export class SmsService {
     if (!farmer || !farmer.phone) {
       return { success: false, error: 'Farmer phone not found' };
     }
-    return this.sendSms(farmer.phone, message);
+    return this.sendSms(farmer.phone, message, farmerId);
   }
 
   async getAllLogs() {
     return this.repo.query(`
       SELECT sl.*, f.full_name as farmer_name
       FROM sms_logs sl
-      LEFT JOIN farmers f ON sl.farmer_id = f.id
+      LEFT JOIN farmers f ON sl.farmer_id = f.id::text
       ORDER BY sl.created_at DESC
     `);
   }
