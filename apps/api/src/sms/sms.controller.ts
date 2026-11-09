@@ -10,6 +10,12 @@ export class SmsController {
     return this.smsService.getAllLogs();
   }
 
+  // Alias: the admin page calls /sms/logs
+  @Get('logs')
+  getAllLogsAlias() {
+    return this.smsService.getAllLogs();
+  }
+
   @Get('farmer/:farmerId')
   getLogsByFarmer(@Param('farmerId') id: string) {
     return this.smsService.getLogsByFarmer(id);
