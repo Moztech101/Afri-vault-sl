@@ -50,8 +50,11 @@ export class FarmersService {
     return rows[0];
   }
 
-  findAll() {
-    return this.farmerRepository.find();
+    findAll() {
+    return this.farmerRepository.query(
+      `SELECT id, full_name, phone, location, farm_size, id_number, photo_url, id_photo_url, status, created_at
+       FROM farmers ORDER BY created_at DESC`
+    );
   }
 
   findOne(id: string) {
