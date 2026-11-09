@@ -6,45 +6,48 @@ import { PriceHistory } from './entities/price-history.entity';
 @Injectable()
 export class PriceHistoryService {
   constructor(
-    @InjectRepository(PriceHistory) 
+    @InjectRepository(PriceHistory)
     private readonly repo: Repository<PriceHistory>
   ) {}
 
   async getPriceTrends(cropType?: string) {
-    let whereClause = '';
-    let params: any[] = [];
-    
-    if (cropType) {
-      whereClause = `WHERE crop_type = $1`;
-      params = [cropType];
-    }
-    
+    // Build the WHERE clause safely: first condition gets WHERE, the rest get AND
+    const buildWhere = (priceType: string) => {
+      const conditions: string[] = [`price_type = '${priceType}'`];
+      const params: any[] = [];
+      if (cropType) {
+        params.push(cropType);
+        conditions.push(`crop_type = $${params.length}`);
+      }
+      return { where: `WHERE ${conditions.join(' AND ')}`, params };
+    };
+
+    const fg = buildWhere('farmgate');
     const farmgate = await this.repo.query(
-      `SELECT crop_type, 
+      `SELECT crop_type,
               DATE(recorded_at) as date,
               ROUND(AVG(price_per_kg)::numeric, 2) as avg_price,
               MIN(price_per_kg) as min_price,
               MAX(price_per_kg) as max_price
        FROM price_history
-       ${whereClause}
-       AND price_type = 'farmgate'
+       ${fg.where}
        GROUP BY crop_type, DATE(recorded_at)
        ORDER BY date DESC
        LIMIT 30`,
-      params
+      fg.params
     );
 
+    const wh = buildWhere('wholesale');
     const wholesale = await this.repo.query(
       `SELECT crop_type,
               DATE(recorded_at) as date,
               ROUND(AVG(price_per_kg)::numeric, 2) as avg_price
        FROM price_history
-       ${whereClause}
-       AND price_type = 'wholesale'
+       ${wh.where}
        GROUP BY crop_type, DATE(recorded_at)
        ORDER BY date DESC
        LIMIT 30`,
-      params
+      wh.params
     );
 
     return { farmgate, wholesale };
@@ -52,7 +55,7 @@ export class PriceHistoryService {
 
   async getCurrentPrices() {
     return this.repo.query(`
-      SELECT DISTINCT ON (crop_type) 
+      SELECT DISTINCT ON (crop_type)
              crop_type,
              variety,
              price_per_kg,
@@ -73,10 +76,10 @@ export class PriceHistoryService {
       SELECT l1.crop_type,
              l1.price_per_kg as current_price,
              l2.price_per_kg as prev_price,
-             CASE 
-               WHEN l2.price_per_kg > 0 
+             CASE
+               WHEN l2.price_per_kg > 0
                THEN ROUND(((l1.price_per_kg - l2.price_per_kg) / l2.price_per_kg * 100)::numeric, 2)
-               ELSE 0 
+               ELSE 0
              END as change_percent
       FROM latest_two l1
       LEFT JOIN latest_two l2 ON l1.crop_type = l2.crop_type AND l2.rn = 2
