@@ -1,3 +1,4 @@
+import { AgentsModule } from './agents/agents.module';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 import { AppController } from './app.controller';
@@ -41,6 +42,7 @@ import { BuyerAccount } from './buyer-accounts/entities/buyer-account.entity';
     WarehousesModule,
     PriceHistoryModule,
     BuyerPurchasesModule,
+    AgentsModule,
   ],
   controllers: [AppController],
   providers: [],
