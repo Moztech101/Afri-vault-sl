@@ -9,10 +9,10 @@ export class InputFinancingService {
 
   async findAll() {
     return this.repo.query(`
-      SELECT if.*, f.first_name || ' ' || f.last_name as farmer_name, f.phone_number
-      FROM input_financing if
-      LEFT JOIN farmers f ON if.farmer_id = f.id
-      ORDER BY if.created_at DESC
+      SELECT fin.*, f.full_name as farmer_name, f.phone as phone_number
+      FROM input_financing fin
+      LEFT JOIN farmers f ON fin.farmer_id = f.id
+      ORDER BY fin.created_at DESC
     `);
   }
 
@@ -25,7 +25,7 @@ export class InputFinancingService {
 
   async getStats() {
     const result = await this.repo.query(`
-      SELECT 
+      SELECT
         COALESCE(SUM(cost_price), 0) as total_invested,
         COALESCE(SUM(total_repayment), 0) as total_expected,
         COALESCE(SUM(amount_repaid), 0) as total_repaid,
@@ -40,13 +40,27 @@ export class InputFinancingService {
   }
 
   async create(dto: any) {
-    const markup = Number(dto.costPrice) * (Number(dto.markupPercent || 15) / 100);
+    const markupPercent = Number(dto.markupPercent || 15);
+    const markup = Number(dto.costPrice) * (markupPercent / 100);
     const totalRepayment = Number(dto.costPrice) + markup;
-    
+
     const result = await this.repo.query(
-      `INSERT INTO input_financing (farmer_id, input_type, input_name, quantity, unit, cost_price, markup_percent, total_repayment, balance_remaining, receipt_id, notes, status)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $8, $9, $10, 'active') RETURNING *`,
-      [dto.farmerId, dto.inputType, dto.inputName, dto.quantity, dto.unit, dto.costPrice, dto.markupPercent || 15, totalRepayment, dto.receiptId, dto.notes]
+      `INSERT INTO input_financing
+         (farmer_id, input_type, input_name, quantity, unit, cost_price, markup_percent,
+          total_repayment, amount_repaid, balance_remaining, receipt_id, notes, status)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, 0, $8, $9, $10, 'active') RETURNING *`,
+      [
+        dto.farmerId,
+        dto.inputType,
+        dto.inputName,
+        dto.quantity || null,
+        dto.unit || null,
+        dto.costPrice,
+        markupPercent,
+        totalRepayment,
+        dto.receiptId || null,
+        dto.notes || null,
+      ]
     );
     return result[0];
   }
@@ -55,17 +69,21 @@ export class InputFinancingService {
     const loan = await this.repo.query(`SELECT * FROM input_financing WHERE id = $1`, [id]);
     if (!loan[0]) throw new Error('Loan not found');
 
-    const newRepaid = Number(loan[0].amount_repaid) + Number(amount);
-    const newBalance = Number(loan[0].total_repayment) - newRepaid;
-    const status = newBalance <= 0 ? 'repaid' : 'active';
+    const newRepaid = Number(loan[0].amount_repaid || 0) + Number(amount);
+    const newBalance = Math.max(Number(loan[0].total_repayment || 0) - newRepaid, 0);
+    const isRepaid = newBalance <= 0;
+    const status = isRepaid ? 'repaid' : 'active';
 
     await this.repo.query(
-      `UPDATE input_financing 
-       SET amount_repaid = $1, balance_remaining = $2, status = $3, repaid_at = CASE WHEN $3 = 'repaid' THEN NOW() ELSE repaid_at END
-       WHERE id = $4`,
-      [newRepaid, Math.max(newBalance, 0), status, id]
+      `UPDATE input_financing
+         SET amount_repaid = $1,
+             balance_remaining = $2,
+             status = $3,
+             repaid_at = CASE WHEN $4::boolean THEN NOW() ELSE repaid_at END
+       WHERE id = $5`,
+      [newRepaid, newBalance, status, isRepaid, id]
     );
 
-    return { success: true, newBalance: Math.max(newBalance, 0), status };
+    return { success: true, newBalance, status };
   }
 }
