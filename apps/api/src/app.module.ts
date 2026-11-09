@@ -7,6 +7,12 @@ import { PaymentsModule } from './payments/payments.module';
 import { CompanyStockModule } from './company-stock/company-stock.module';
 import { BuyerAccountsModule } from './buyer-accounts/buyer-accounts.module';
 import { AuthModule } from './auth/auth.module';
+import { InputFinancingModule } from './input-financing/input-financing.module';
+import { BuyersModule } from './buyers/buyers.module';
+import { PricesModule } from './prices/prices.module';
+import { WarehousesModule } from './warehouses/warehouses.module';
+import { PriceHistoryModule } from './price-history/price-history.module';
+import { BuyerPurchasesModule } from './buyer-purchases/buyer-purchases.module';
 import { Farmer } from './farmers/entities/farmer.entity';
 import { IntakeReceipt } from './intake-receipts/entities/intake-receipt.entity';
 import { Payment } from './payments/entities/payment.entity';
@@ -29,6 +35,12 @@ import { BuyerAccount } from './buyer-accounts/entities/buyer-account.entity';
     CompanyStockModule,
     BuyerAccountsModule,
     AuthModule,
+    InputFinancingModule,
+    BuyersModule,
+    PricesModule,
+    WarehousesModule,
+    PriceHistoryModule,
+    BuyerPurchasesModule,
   ],
   controllers: [AppController],
   providers: [],
