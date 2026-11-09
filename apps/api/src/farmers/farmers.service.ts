@@ -10,22 +10,17 @@ export class FarmersService {
     private farmerRepository: Repository<Farmer>,
   ) {}
 
-  // Normalize any Sierra Leone phone format to a single canonical form: 232XXXXXXXX
-  private normalizePhone(phone: string): string {
-    if (!phone) return '';
-    let digits = phone.replace(/[^\d]/g, ''); // strip +, spaces, dashes
-
-    if (digits.startsWith('232')) {
-      return digits;
-    }
-    if (digits.startsWith('0')) {
-      return '232' + digits.slice(1);
-    }
-    // bare 8-digit number with no prefix at all
+  // Normalize any Sierra Leone phone format to 232XXXXXXXX
+  private normalizePhone(phone: any): string | null {
+    if (!phone) return null;
+    const digits = String(phone).replace(/[^\d]/g, '');
+    if (!digits) return null;
+    if (digits.startsWith('232')) return digits;
+    if (digits.startsWith('0')) return '232' + digits.slice(1);
     return '232' + digits;
   }
 
-    async create(dto: any) {
+  async create(dto: any) {
     // Accept both camelCase (from forms) and snake_case keys
     const pick = (...keys: string[]) => {
       for (const k of keys) {
@@ -34,11 +29,7 @@ export class FarmersService {
       return null;
     };
 
-    const rawPhone = pick('phone', 'phoneNumber', 'phone_number');
-    const digits = rawPhone ? String(rawPhone).replace(/[^\d]/g, '') : '';
-    const phone = digits
-      ? digits.startsWith('232') ? digits : digits.startsWith('0') ? '232' + digits.slice(1) : '232' + digits
-      : null;
+    const phone = this.normalizePhone(pick('phone', 'phoneNumber', 'phone_number'));
 
     const rows = await this.farmerRepository.query(
       `INSERT INTO farmers
@@ -58,3 +49,25 @@ export class FarmersService {
     );
     return rows[0];
   }
+
+  findAll() {
+    return this.farmerRepository.find();
+  }
+
+  findOne(id: string) {
+    return this.farmerRepository.findOne({ where: { id } });
+  }
+
+  async findByPhone(phone: string) {
+    const digits = (phone || '').replace(/[^\d]/g, '');
+    if (digits.length < 8) return null;
+    const last8 = digits.slice(-8);
+    const rows = await this.farmerRepository.query(
+      `SELECT * FROM farmers
+       WHERE right(regexp_replace(phone, '[^0-9]', '', 'g'), 8) = $1
+       LIMIT 1`,
+      [last8]
+    );
+    return rows[0] || null;
+  }
+}
