@@ -10,6 +10,7 @@ const navItems = [
   { href: "/admin/revenue", label: "Revenue", icon: "💰", ownerOnly: true },
   { href: "/admin", label: "Dashboard", icon: "📊", ownerOnly: false },
   { href: "/admin/farmers", label: "Farmers", icon: "👨‍🌾", ownerOnly: false },
+  { href: "/admin/agents", label: "Agents", icon: "🧑‍💼", ownerOnly: true },
   { href: "/admin/receipts", label: "Receipts", icon: "📋", ownerOnly: false },
   { href: "/admin/receipts/new", label: "New Receipt", icon: "➕", ownerOnly: false },
   { href: "/admin/payments", label: "Payments", icon: "💵", ownerOnly: false },
