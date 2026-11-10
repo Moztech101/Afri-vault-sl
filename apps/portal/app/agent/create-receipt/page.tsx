@@ -4,116 +4,166 @@ import { useState, useRef, useEffect } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { saveOfflineReceipt, isOnline } from "@/lib/offline-sync";
+import { compressImage } from "@/lib/image";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://agrivault-api-486y.onrender.com";
+const TIMEOUT_MS = 40000; // stop waiting after 40 seconds
+
+// A unique reference for this receipt. If the same receipt is sent twice, the server keeps only one.
+const newRef = () =>
+  typeof crypto !== "undefined" && "randomUUID" in crypto
+    ? crypto.randomUUID()
+    : "ref_" + Date.now() + "_" + Math.random().toString(36).slice(2, 10);
+
+async function postWithTimeout(url: string, body: any, ms: number) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), ms);
+  try {
+    return await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+      signal: ctrl.signal,
+    });
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 export default function CreateReceipt() {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const clientRef = useRef<string>(newRef());
+  const [agent, setAgent] = useState<any>(null);
   const [step, setStep] = useState(1);
   const [farmers, setFarmers] = useState<any[]>([]);
-  const [searchPhone, setSearchPhone] = useState("");
+  const [warehouses, setWarehouses] = useState<any[]>([]);
+  const [search, setSearch] = useState("");
   const [selectedFarmer, setSelectedFarmer] = useState<any>(null);
   const [photos, setPhotos] = useState<string[]>([]);
   const [saving, setSaving] = useState(false);
-  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState("");
+  const [done, setDone] = useState<any>(null);
 
   const [form, setForm] = useState({
-    cropType: "",
-    variety: "",
-    netWeightKg: "",
-    pricePerKg: "",
-    warehouseId: "",
-    moistureLevel: "",
-    qualityGrade: "A",
-    notes: "",
+    cropType: "", variety: "", netWeightKg: "", pricePerKg: "",
+    warehouseId: "", moistureLevel: "", qualityGrade: "A", notes: "",
   });
 
   useEffect(() => {
-    const agent = localStorage.getItem("agri_agent");
-    if (!agent) router.push("/agent/login");
+    try {
+      const a = JSON.parse(localStorage.getItem("agri_agent") || "null");
+      if (!a || !a.id) {
+        router.push("/agent/login");
+        return;
+      }
+      setAgent(a);
+    } catch {
+      router.push("/agent/login");
+    }
+    fetch(`${API_URL}/warehouses`)
+      .then((r) => r.json())
+      .then((d) => setWarehouses(Array.isArray(d) ? d : []))
+      .catch(() => {});
   }, [router]);
 
   const searchFarmer = async () => {
+    const q = search.trim().toLowerCase();
+    const digits = q.replace(/\D/g, "").replace(/^0+/, "");
+    const matches = (f: any) =>
+      (digits.length >= 3 && String(f.phone || "").replace(/\D/g, "").includes(digits)) ||
+      (q.length >= 2 && String(f.full_name || f.fullName || "").toLowerCase().includes(q));
     try {
       const res = await fetch(`${API_URL}/farmers`);
       const all = await res.json();
-      const found = all.filter((f: any) => f.phone?.includes(searchPhone));
-      setFarmers(found);
-    } catch (e) {
-      // Offline: search local farmers
+      setFarmers(Array.isArray(all) ? all.filter(matches) : []);
+    } catch {
       const local = JSON.parse(localStorage.getItem("agri_offline_farmers") || "[]");
-      const found = local.filter((f: any) => f.phone?.includes(searchPhone));
-      setFarmers(found);
+      setFarmers(local.filter(matches));
     }
   };
 
-  const handlePhoto = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handlePhoto = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (!file) return;
-    const reader = new FileReader();
-    reader.onloadend = () => {
-      if (photos.length < 5) setPhotos([...photos, reader.result as string]);
-    };
-    reader.readAsDataURL(file);
+    if (!file || photos.length >= 5) return;
+    try {
+      const data = await compressImage(file, 800, 0.6);
+      setPhotos((p) => [...p, data]);
+    } catch {
+      setError("Could not read that photo.");
+    }
+    e.target.value = "";
   };
 
-  const removePhoto = (idx: number) => {
-    setPhotos(photos.filter((_, i) => i !== idx));
+  const saveOnPhone = (receiptData: any, slow: boolean) => {
+    const ok = saveOfflineReceipt(receiptData);
+    if (ok) setDone({ offline: true, slow });
+    else setError("Could not save: this phone's storage is full. Free some space and try again.");
   };
 
   const handleSubmit = async () => {
+    setError("");
     setSaving(true);
     const netWeight = Number(form.netWeightKg);
     const price = Number(form.pricePerKg);
-    const totalValue = netWeight * price;
 
     const receiptData = {
-      farmerId: selectedFarmer.id || selectedFarmer.localId,
+      clientRef: clientRef.current,
+      farmerId: selectedFarmer.id || selectedFarmer.localId, // offline farmers only have a localId
       cropType: form.cropType,
       variety: form.variety,
       netWeightKg: netWeight,
       pricePerKg: price,
-      totalValue,
-      warehouseId: form.warehouseId,
+      totalValue: netWeight * price,
+      warehouseId: form.warehouseId || null,
       cropImages: photos,
       moistureLevel: form.moistureLevel,
       qualityGrade: form.qualityGrade,
       notes: form.notes,
+      createdBy: agent?.id,
     };
 
     if (isOnline()) {
       try {
-        await fetch(`${API_URL}/intake-receipts`, {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(receiptData),
-        });
-      } catch (e) {
-        saveOfflineReceipt(receiptData);
+        const res = await postWithTimeout(`${API_URL}/intake-receipts`, receiptData, TIMEOUT_MS);
+        const data = await res.json().catch(() => null);
+        if (!res.ok) {
+          setError((Array.isArray(data?.message) ? data.message.join(", ") : data?.message) || `Could not save the receipt (error ${res.status}).`);
+        } else {
+          setDone({ offline: false, number: data?.receipt_number });
+        }
+      } catch {
+        // No answer in 40 seconds, or the connection dropped. Keep it on the phone.
+        // The same reference is sent later, so it can never create a duplicate.
+        saveOnPhone(receiptData, true);
       }
     } else {
-      saveOfflineReceipt(receiptData);
+      saveOnPhone(receiptData, false);
     }
-
     setSaving(false);
-    setSaved(true);
-    setTimeout(() => router.push("/agent/dashboard"), 2000);
   };
 
-  if (saved) {
+  if (done) {
     return (
       <div className="min-h-screen bg-green-50 flex items-center justify-center p-4">
-        <div className="bg-white rounded-2xl shadow-lg p-8 text-center max-w-sm">
+        <div className="bg-white rounded-2xl shadow-lg p-8 text-center max-w-sm w-full">
           <div className="text-5xl mb-4">✅</div>
-          <h2 className="text-xl font-bold text-green-700">Receipt Created!</h2>
+          <h2 className="text-xl font-bold text-green-700">{done.offline ? "Receipt saved on phone" : "Receipt Created!"}</h2>
+          {done.number && <p className="font-mono text-sm text-gray-700 mt-2">{done.number}</p>}
           <p className="text-gray-500 text-sm mt-2">
-            {isOnline() ? "Uploaded to server." : "Saved offline. Will sync when online."}
+            {done.offline
+              ? done.slow
+                ? "The connection was too slow. It is safe on your phone and will upload when the signal is better. Tap Sync Now on the dashboard."
+                : "Saved offline. It will upload when you sync."
+              : "Uploaded to server."}
           </p>
+          <Link href="/agent/dashboard" className="block mt-5 bg-orange-600 text-white py-3 rounded-xl font-bold">Back to dashboard</Link>
         </div>
       </div>
     );
   }
+
+  const input = "w-full px-4 py-3 border border-gray-200 rounded-xl";
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -125,46 +175,36 @@ export default function CreateReceipt() {
       </div>
 
       <div className="max-w-md mx-auto p-4">
-        {/* Step 1: Select Farmer */}
+        {error && <div className="bg-red-50 text-red-700 px-4 py-3 rounded-xl text-sm mb-4">{error}</div>}
+
         {step === 1 && (
           <div className="space-y-4">
             <div className="bg-white rounded-xl shadow p-4">
-              <label className="block text-sm font-medium text-gray-700 mb-2">Search Farmer by Phone</label>
+              <label className="block text-sm font-medium text-gray-700 mb-2">Find farmer by phone or name</label>
               <div className="flex gap-2">
-                <input type="tel" placeholder="232..." value={searchPhone}
-                  onChange={e => setSearchPhone(e.target.value)}
-                  className="flex-1 px-4 py-3 border border-gray-200 rounded-xl" />
-                <button onClick={searchFarmer} className="bg-orange-600 text-white px-4 py-3 rounded-xl font-medium">
-                  Search
-                </button>
+                <input placeholder="Phone or name" value={search} onChange={(e) => setSearch(e.target.value)} className="flex-1 px-4 py-3 border border-gray-200 rounded-xl" />
+                <button onClick={searchFarmer} className="bg-orange-600 text-white px-4 py-3 rounded-xl font-medium">Search</button>
               </div>
             </div>
 
             {farmers.length > 0 && (
               <div className="space-y-2">
-                <p className="text-sm text-gray-500 font-medium">Select Farmer:</p>
-                {farmers.map(f => (
-                  <button key={f.id || f.localId} onClick={() => { setSelectedFarmer(f); setStep(2); }}
-                    className="w-full bg-white rounded-xl shadow p-3 flex items-center gap-3 text-left hover:bg-orange-50 transition">
-                    {f.photo_url && <img src={f.photo_url} alt="" className="w-12 h-12 rounded-full object-cover" />}
-                    <div>
-                      <p className="font-bold text-gray-800 text-sm">{f.full_name || f.fullName}</p>
-                      <p className="text-xs text-gray-500">{f.phone} • {f.location || "—"}</p>
-                    </div>
+                <p className="text-sm text-gray-500 font-medium">Select farmer:</p>
+                {farmers.map((f) => (
+                  <button
+                    key={f.id || f.localId}
+                    onClick={() => { setSelectedFarmer(f); setStep(2); }}
+                    className="w-full bg-white rounded-xl shadow p-3 text-left hover:bg-orange-50 transition"
+                  >
+                    <p className="font-bold text-gray-800 text-sm">{f.full_name || f.fullName}</p>
+                    <p className="text-xs text-gray-500">{f.phone} • {f.location || "—"}</p>
                   </button>
                 ))}
               </div>
             )}
-
-            {selectedFarmer && (
-              <button onClick={() => setStep(2)} className="w-full bg-green-600 text-white py-3 rounded-xl font-bold">
-                Continue with {selectedFarmer.full_name || selectedFarmer.fullName} →
-              </button>
-            )}
           </div>
         )}
 
-        {/* Step 2: Crop Details + Photos */}
         {step === 2 && (
           <div className="space-y-4">
             <div className="bg-orange-50 rounded-xl p-3 text-sm">
@@ -172,67 +212,64 @@ export default function CreateReceipt() {
             </div>
 
             <div className="bg-white rounded-xl shadow p-4 space-y-3">
-              <input required placeholder="Crop Type (e.g. Rice)" value={form.cropType}
-                onChange={e => setForm({...form, cropType: e.target.value})}
-                className="w-full px-4 py-3 border border-gray-200 rounded-xl" />
-              
-              <input placeholder="Variety (e.g. Nerica)" value={form.variety}
-                onChange={e => setForm({...form, variety: e.target.value})}
-                className="w-full px-4 py-3 border border-gray-200 rounded-xl" />
+              <input required placeholder="Crop Type (e.g. Rice)" value={form.cropType} onChange={(e) => setForm({ ...form, cropType: e.target.value })} className={input} />
+              <input placeholder="Variety (e.g. Nerica)" value={form.variety} onChange={(e) => setForm({ ...form, variety: e.target.value })} className={input} />
 
               <div className="grid grid-cols-2 gap-3">
-                <input required type="number" placeholder="Weight (kg)" value={form.netWeightKg}
-                  onChange={e => setForm({...form, netWeightKg: e.target.value})}
-                  className="w-full px-4 py-3 border border-gray-200 rounded-xl" />
-                
-                <input required type="number" placeholder="Price/kg" value={form.pricePerKg}
-                  onChange={e => setForm({...form, pricePerKg: e.target.value})}
-                  className="w-full px-4 py-3 border border-gray-200 rounded-xl" />
+                <input required type="number" inputMode="decimal" placeholder="Weight (kg)" value={form.netWeightKg} onChange={(e) => setForm({ ...form, netWeightKg: e.target.value })} className={input} />
+                <input required type="number" inputMode="decimal" placeholder="Price/kg" value={form.pricePerKg} onChange={(e) => setForm({ ...form, pricePerKg: e.target.value })} className={input} />
               </div>
 
-              <select value={form.qualityGrade} onChange={e => setForm({...form, qualityGrade: e.target.value})}
-                className="w-full px-4 py-3 border border-gray-200 rounded-xl">
+              <select value={form.warehouseId} onChange={(e) => setForm({ ...form, warehouseId: e.target.value })} className={input}>
+                <option value="">Warehouse (optional)</option>
+                {warehouses.map((w) => (
+                  <option key={w.id} value={w.id}>{w.warehouse_name}{w.location ? ` — ${w.location}` : ""}</option>
+                ))}
+              </select>
+
+              <select value={form.qualityGrade} onChange={(e) => setForm({ ...form, qualityGrade: e.target.value })} className={input}>
                 <option value="A">Grade A (Premium)</option>
                 <option value="B">Grade B (Standard)</option>
                 <option value="C">Grade C (Fair)</option>
                 <option value="R">Rejected</option>
               </select>
 
-              <input placeholder="Moisture Level % (optional)" value={form.moistureLevel}
-                onChange={e => setForm({...form, moistureLevel: e.target.value})}
-                className="w-full px-4 py-3 border border-gray-200 rounded-xl" />
-
-              <textarea placeholder="Notes (optional)" rows={2} value={form.notes}
-                onChange={e => setForm({...form, notes: e.target.value})}
-                className="w-full px-4 py-3 border border-gray-200 rounded-xl" />
+              <input placeholder="Moisture Level % (optional)" value={form.moistureLevel} onChange={(e) => setForm({ ...form, moistureLevel: e.target.value })} className={input} />
+              <textarea placeholder="Notes (optional)" rows={2} value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} className={input} />
             </div>
 
-            {/* Photos */}
             <div className="bg-white rounded-xl shadow p-4">
               <p className="text-sm font-medium text-gray-700 mb-3">Crop Photos ({photos.length}/5)</p>
-              <div className="grid grid-cols-3 gap-2 mb-3">
+              <div className="grid grid-cols-3 gap-2">
                 {photos.map((p, i) => (
                   <div key={i} className="relative aspect-square">
                     <img src={p} alt="" className="w-full h-full object-cover rounded-lg" />
-                    <button onClick={() => removePhoto(i)} className="absolute -top-1 -right-1 bg-red-500 text-white w-5 h-5 rounded-full text-xs">✕</button>
+                    <button onClick={() => setPhotos(photos.filter((_, x) => x !== i))} className="absolute -top-1 -right-1 bg-red-500 text-white w-5 h-5 rounded-full text-xs">✕</button>
                   </div>
                 ))}
                 {photos.length < 5 && (
-                  <button onClick={() => fileInputRef.current?.click()}
-                    className="aspect-square border-2 border-dashed border-gray-300 rounded-lg flex flex-col items-center justify-center text-gray-400 hover:border-orange-400">
+                  <button onClick={() => fileInputRef.current?.click()} className="aspect-square border-2 border-dashed border-gray-300 rounded-lg flex flex-col items-center justify-center text-gray-400">
                     <span className="text-xl">📷</span>
                     <span className="text-[10px]">Add</span>
                   </button>
                 )}
               </div>
-              <input ref={fileInputRef} type="file" accept="image/*" capture="environment"
-                onChange={handlePhoto} className="hidden" />
+              <input ref={fileInputRef} type="file" accept="image/*" capture="environment" onChange={handlePhoto} className="hidden" />
             </div>
 
+            {saving && (
+              <p className="text-xs text-gray-500 text-center">
+                Uploading. On a weak signal this can take up to 40 seconds. If it is too slow, the receipt is kept safely on your phone.
+              </p>
+            )}
+
             <div className="flex gap-3">
-              <button onClick={() => setStep(1)} className="flex-1 bg-gray-200 text-gray-700 py-3 rounded-xl font-bold">← Back</button>
-              <button onClick={handleSubmit} disabled={saving || !form.cropType || !form.netWeightKg || !form.pricePerKg}
-                className="flex-1 bg-orange-600 text-white py-3 rounded-xl font-bold disabled:opacity-50">
+              <button onClick={() => setStep(1)} disabled={saving} className="flex-1 bg-gray-200 text-gray-700 py-3 rounded-xl font-bold disabled:opacity-50">← Back</button>
+              <button
+                onClick={handleSubmit}
+                disabled={saving || !form.cropType || !form.netWeightKg || !form.pricePerKg}
+                className="flex-1 bg-orange-600 text-white py-3 rounded-xl font-bold disabled:opacity-50"
+              >
                 {saving ? "Saving..." : isOnline() ? "Save Receipt" : "💾 Save Offline"}
               </button>
             </div>
