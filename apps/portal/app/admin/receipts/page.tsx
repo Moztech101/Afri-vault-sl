@@ -135,6 +135,14 @@ export default function AdminReceipts() {
                         <p>Moisture: {r.moisture_level ? `${r.moisture_level}%` : "-"} · Price per kg: Le {fmtNum(r.price_per_kg)}</p>
                         {r.notes && <p>Notes: {r.notes}</p>}
                       </div>
+                      {r.verify_code && (
+                        <div className="flex items-center gap-4 mb-4">
+                          <ReceiptQR code={r.verify_code} size={110} />
+                          <a href={`/r/${r.verify_code}`} target="_blank" rel="noreferrer" className="text-xs bg-green-600 text-white px-4 py-2 rounded-lg">
+                            Open printable receipt ↗
+                          </a>
+                        </div>
+                      )}
                       {r.photo_count ? (
                         photos[r.id] ? (
                           <div className="flex gap-3 flex-wrap">
