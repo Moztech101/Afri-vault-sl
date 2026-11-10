@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import { saveOfflineReceipt, isOnline } from "@/lib/offline-sync";
 import { compressImage } from "@/lib/image";
+import ReceiptQR from "@/app/_components/ReceiptQR";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://agrivault-api-486y.onrender.com";
 const TIMEOUT_MS = 40000; // stop waiting after 40 seconds
@@ -130,7 +131,7 @@ export default function CreateReceipt() {
         if (!res.ok) {
           setError((Array.isArray(data?.message) ? data.message.join(", ") : data?.message) || `Could not save the receipt (error ${res.status}).`);
         } else {
-          setDone({ offline: false, number: data?.receipt_number });
+             setDone({ offline: false, number: data?.receipt_number, code: data?.verify_code });
         }
       } catch {
         // No answer in 40 seconds, or the connection dropped. Keep it on the phone.
@@ -150,6 +151,12 @@ export default function CreateReceipt() {
           <div className="text-5xl mb-4">✅</div>
           <h2 className="text-xl font-bold text-green-700">{done.offline ? "Receipt saved on phone" : "Receipt Created!"}</h2>
           {done.number && <p className="font-mono text-sm text-gray-700 mt-2">{done.number}</p>}
+          {done.code && (
+            <div className="mt-4 flex flex-col items-center gap-2">
+              <ReceiptQR code={done.code} size={150} />
+              <a href={`/r/${done.code}`} target="_blank" rel="noreferrer" className="text-xs text-orange-600 underline">Open printable receipt</a>
+            </div>
+          )}
           <p className="text-gray-500 text-sm mt-2">
             {done.offline
               ? done.slow
