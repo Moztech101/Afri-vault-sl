@@ -174,6 +174,11 @@ export default function AgentDashboard() {
           </Link>
         </div>
 
+        <Link href="/agent/my-farmers" className="block bg-white rounded-xl shadow p-4 text-center hover:shadow-md transition">
+          <p className="font-bold text-sm text-gray-800">📁 My Records</p>
+          <p className="text-xs text-gray-400">Farmers & receipts I have registered</p>
+        </Link>
+
         {/* Stats */}
         <div className="bg-white rounded-xl shadow p-4">
           <h3 className="font-bold text-gray-800 mb-3 text-sm">Waiting on this phone</h3>
