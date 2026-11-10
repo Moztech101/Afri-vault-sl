@@ -1,37 +1,47 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://agrivault-api-486y.onrender.com";
 
-async function fetchList(url: string): Promise<any[]> {
+function authHeaders(): Record<string, string> {
+  let id = "";
   try {
-    const res = await fetch(url);
-    if (!res.ok) return [];
-    const data = await res.json();
-    return Array.isArray(data) ? data : [];
-  } catch {
-    return [];
-  }
+    id = JSON.parse(localStorage.getItem("agri_admin") || "{}").id || "";
+  } catch {}
+  return { "x-admin-id": id };
 }
 
 export default function AdminFarmers() {
   const [farmers, setFarmers] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState("");
   const [search, setSearch] = useState("");
 
   useEffect(() => {
-    fetchList(`${API_URL}/farmers`).then((data) => {
-      setFarmers(data);
+    (async () => {
+      try {
+        const res = await fetch(`${API_URL}/review/farmers`, { headers: authHeaders() });
+        if (!res.ok) setError("Could not load farmers. Please sign in again.");
+        else {
+          const data = await res.json();
+          setFarmers(Array.isArray(data) ? data : []);
+        }
+      } catch {
+        setError("Network error. Please try again.");
+      }
       setLoading(false);
-    });
+    })();
   }, []);
 
-  const filtered = farmers.filter((f) =>
-    `${f.full_name || ""} ${f.phone || ""} ${f.id_number || ""} ${f.location || ""}`
-      .toLowerCase()
-      .includes(search.toLowerCase())
-  );
+  const shown = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return farmers;
+    return farmers.filter((f) =>
+      [f.full_name, f.phone, f.id_number, f.location, f.agent_name].some((v) => String(v ?? "").toLowerCase().includes(q)),
+    );
+  }, [farmers, search]);
 
   if (loading)
     return (
@@ -40,48 +50,58 @@ export default function AdminFarmers() {
       </div>
     );
 
+  const flag = (ok: boolean) =>
+    ok ? <span className="text-green-600">✓</span> : <span className="text-red-500">Missing</span>;
+
   return (
     <div>
-      <div className="flex justify-between items-center mb-6">
-           <h1 className="text-2xl font-bold text-gray-800">Registered Farmers</h1>
-        <div className="flex items-center gap-3">
-          <span className="text-sm text-gray-500">{farmers.length} total</span>
-          <a href="/admin/farmers/new" className="bg-green-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-green-700">
-            + Register Farmer
-          </a>
+      <div className="flex justify-between items-center mb-4 gap-3 flex-wrap">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-800">Farmers</h1>
+          <p className="text-sm text-gray-500">{farmers.length} registered</p>
         </div>
+        <Link href="/admin/farmers/new" className="bg-green-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-green-700">
+          + Register Farmer
+        </Link>
       </div>
+
+      {error && <div className="bg-red-50 text-red-700 px-4 py-3 rounded-lg mb-4 text-sm">{error}</div>}
+
       <input
-        type="text"
-        placeholder="Search by name, phone, ID or location..."
+        placeholder="Search by name, phone, ID number, location or agent"
         value={search}
         onChange={(e) => setSearch(e.target.value)}
-        className="w-full max-w-md px-4 py-3 border border-gray-200 rounded-xl mb-6 focus:outline-none focus:ring-2 focus:ring-green-500"
+        className="w-full max-w-md px-3 py-2.5 border border-gray-200 rounded-lg mb-4"
       />
+
       <div className="bg-white rounded-xl shadow overflow-x-auto">
-        <table className="w-full text-left">
+        <table className="w-full text-left text-sm">
           <thead className="bg-gray-50">
             <tr>
-              <th className="px-6 py-4 text-sm font-semibold text-gray-600">Name</th>
-              <th className="px-6 py-4 text-sm font-semibold text-gray-600">Phone</th>
-              <th className="px-6 py-4 text-sm font-semibold text-gray-600">National ID</th>
-              <th className="px-6 py-4 text-sm font-semibold text-gray-600">Location</th>
-              <th className="px-6 py-4 text-sm font-semibold text-gray-600">Farm Size</th>
-              <th className="px-6 py-4 text-sm font-semibold text-gray-600">Status</th>
+              <th className="px-4 py-3 font-semibold text-gray-600">Name</th>
+              <th className="px-4 py-3 font-semibold text-gray-600">Phone</th>
+              <th className="px-4 py-3 font-semibold text-gray-600">National ID</th>
+              <th className="px-4 py-3 font-semibold text-gray-600">Location</th>
+              <th className="px-4 py-3 font-semibold text-gray-600">Agent</th>
+              <th className="px-4 py-3 font-semibold text-gray-600">Photo</th>
+              <th className="px-4 py-3 font-semibold text-gray-600">ID card</th>
+              <th className="px-4 py-3 font-semibold text-gray-600"></th>
             </tr>
           </thead>
           <tbody>
-            {filtered.map((farmer) => (
-              <tr key={farmer.id} className="border-t hover:bg-gray-50">
-                <td className="px-6 py-4 font-medium">{farmer.full_name || "-"}</td>
-                <td className="px-6 py-4">{farmer.phone ? `+${farmer.phone}` : "-"}</td>
-                <td className="px-6 py-4">{farmer.id_number || "-"}</td>
-                <td className="px-6 py-4">{farmer.location || "-"}</td>
-                <td className="px-6 py-4">{farmer.farm_size || "-"}</td>
-                <td className="px-6 py-4">
-                  <span className="px-2 py-1 rounded-full text-xs font-medium bg-green-100 text-green-700">
-                    {farmer.status || "active"}
-                  </span>
+            {shown.map((f) => (
+              <tr key={f.id} className="border-t hover:bg-gray-50">
+                <td className="px-4 py-3 font-medium">{f.full_name ?? "-"}</td>
+                <td className="px-4 py-3">{f.phone ?? "-"}</td>
+                <td className="px-4 py-3">{f.id_number ?? "-"}</td>
+                <td className="px-4 py-3 max-w-[220px] truncate" title={f.location ?? ""}>{f.location ?? "-"}</td>
+                <td className="px-4 py-3">{f.agent_name ?? "Office"}</td>
+                <td className="px-4 py-3">{flag(!!f.has_photo)}</td>
+                <td className="px-4 py-3">{flag(!!f.has_id_photo)}</td>
+                <td className="px-4 py-3">
+                  <Link href={`/admin/farmers/${f.id}`} className="text-xs bg-green-50 text-green-700 px-3 py-1 rounded-lg whitespace-nowrap">
+                    Review →
+                  </Link>
                 </td>
               </tr>
             ))}
@@ -89,9 +109,7 @@ export default function AdminFarmers() {
         </table>
       </div>
 
-      {filtered.length === 0 && (
-        <div className="text-center p-12 text-gray-500">No farmers found.</div>
-      )}
+      {shown.length === 0 && !error && <div className="text-center p-12 text-gray-500">No farmers found.</div>}
     </div>
   );
 }
