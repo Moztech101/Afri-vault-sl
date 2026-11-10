@@ -1,13 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { REGIONS } from "@/lib/locations";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://agrivault-api-486y.onrender.com";
-
-const DISTRICTS = [
-  "Western Area", "Bombali", "Koinadugu", "Port Loko", "Tonkolili", "Kambia", "Karene",
-  "Bo", "Bonthe", "Moyamba", "Pujehun", "Kenema", "Kailahun", "Kono",
-];
 
 function authHeaders(): Record<string, string> {
   let id = "";
@@ -17,7 +13,7 @@ function authHeaders(): Record<string, string> {
   return { "Content-Type": "application/json", "x-admin-id": id };
 }
 
-const emptyForm = { fullName: "", phone: "", email: "", district: "Western Area", showPublic: true };
+const emptyForm = { fullName: "", phone: "", email: "", district: "", showPublic: true };
 
 export default function AgentsPage() {
   const [agents, setAgents] = useState<any[]>([]);
@@ -85,11 +81,22 @@ export default function AgentsPage() {
   const toggleStatus = async (agent: any) => {
     const next = agent.status === "active" ? "inactive" : "active";
     if (next === "inactive" && !confirm(`Deactivate ${agent.full_name}? They will not be able to sign in.`)) return;
-    await fetch(`${API_URL}/agents/${agent.id}/status`, {
-      method: "POST",
-      headers: authHeaders(),
-      body: JSON.stringify({ status: next }),
-    });
+    try {
+      const res = await fetch(`${API_URL}/agents/${agent.id}/status`, {
+        method: "POST",
+        headers: authHeaders(),
+        body: JSON.stringify({ status: next }),
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => null);
+        setError(data?.message || "Could not change the agent's status");
+        return;
+      }
+      setError("");
+    } catch {
+      setError("Network error. Please try again.");
+      return;
+    }
     load();
   };
 
@@ -141,10 +148,15 @@ export default function AgentsPage() {
             <input type="email" className={input} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} />
           </div>
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">District / region *</label>
-            <select className={input} value={form.district} onChange={(e) => setForm({ ...form, district: e.target.value })}>
-              {DISTRICTS.map((d) => (
-                <option key={d} value={d}>{d}</option>
+            <label className="block text-sm font-medium text-gray-700 mb-1">District *</label>
+            <select required className={input} value={form.district} onChange={(e) => setForm({ ...form, district: e.target.value })}>
+              <option value="">Select a district</option>
+              {Object.entries(REGIONS).map(([region, districts]) => (
+                <optgroup key={region} label={region}>
+                  {districts.map((d) => (
+                    <option key={d} value={d}>{d}</option>
+                  ))}
+                </optgroup>
               ))}
             </select>
           </div>
