@@ -69,7 +69,7 @@ export default function CreateReceipt() {
     const totalValue = netWeight * price;
 
     const receiptData = {
-      farmerId: selectedFarmer.id,
+      farmerId: selectedFarmer.id || selectedFarmer.localId,
       cropType: form.cropType,
       variety: form.variety,
       netWeightKg: netWeight,
