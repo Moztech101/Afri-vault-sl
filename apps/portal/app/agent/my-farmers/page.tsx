@@ -204,6 +204,9 @@ export default function MyFarmers() {
                   {r.crop_type} · {fmtNum(r.net_weight_kg)} kg · Le {fmtNum(r.total_value)}
                 </p>
                 <p className="text-[11px] text-gray-400 mt-1 font-mono">{r.receipt_number}</p>
+                {r.verify_code && (
+                  <a href={`/r/${r.verify_code}`} target="_blank" rel="noreferrer" className="text-xs text-orange-600 underline">View QR receipt →</a>
+                )}
                 <p className="text-[11px] text-gray-400">
                   {fmtDate(r.created_at)}{r.quality_grade ? ` · Grade ${r.quality_grade}` : ""}
                 </p>
