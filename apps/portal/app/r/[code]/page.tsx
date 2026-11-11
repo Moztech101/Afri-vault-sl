@@ -72,7 +72,9 @@ export default function VerifyReceipt() {
           <div className="bg-white rounded-2xl shadow-lg overflow-hidden">
             <div className="bg-green-600 text-white p-5 text-center">
               <div className="text-4xl">✅</div>
-              <p className="font-bold text-lg">Verified AgriVault receipt</p>
+              <p className="font-bold text-lg">
+                {data.type === "purchase" ? "Verified purchase receipt" : "Verified AgriVault receipt"}
+              </p>
               {data.receipt_number && <p className="font-mono text-xs mt-1 text-green-100">{data.receipt_number}</p>}
             </div>
 
@@ -92,10 +94,15 @@ export default function VerifyReceipt() {
                 </>
               ) : (
                 <>
-                  <p className="text-sm font-semibold text-gray-700 mb-1">Buyer purchase</p>
-                  {(data.details || []).map((d: any, i: number) => (
-                    <Row key={i} label={d.label} value={String(d.value)} />
-                  ))}
+                  <Row label="Buyer" value={data.company_name || data.contact_person} />
+                  <Row label="Crop" value={`${data.crop_type ?? "-"}${data.variety ? ` (${data.variety})` : ""}`} />
+                  <Row label="Quantity" value={`${fmtNum(data.quantity_kg)} kg`} />
+                  <Row label="Price per kg" value={`Le ${fmtNum(data.price_per_kg)}`} />
+                  <Row label="Subtotal" value={`Le ${fmtNum(data.subtotal)}`} />
+                  <Row label="Total paid" value={`Le ${fmtNum(data.total_paid)}`} />
+                  <Row label="Payment status" value={data.status} />
+                  {data.paid_at && <Row label="Paid on" value={fmtDate(data.paid_at)} />}
+                  <Row label="Date" value={fmtDate(data.created_at)} />
                 </>
               )}
 
