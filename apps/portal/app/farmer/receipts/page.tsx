@@ -112,6 +112,17 @@ export default function FarmerReceipts() {
     }
   };
 
+    // If the dashboard sent us here with ?open=<receipt id>, open that receipt
+  useEffect(() => {
+    if (!receipts.length) return;
+    try {
+      const want = new URLSearchParams(window.location.search).get("open");
+      const hit = receipts.find((x) => String(x.id) === want);
+      if (hit && openId !== hit.id) toggle(hit);
+    } catch {}
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [receipts]);
+
   const share = async (r: any) => {
     const url = receiptUrl(r.verify_code);
     try {
