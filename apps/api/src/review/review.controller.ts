@@ -11,7 +11,7 @@ export class ReviewController {
     return this.review.publicVerify(code);
   }
 
-  // Farmer: confirm PIN once, then read their own receipts
+  // Farmer
   @Post('farmer/session')
   farmerSession(@Body() body: any) {
     return this.review.farmerSession(body?.phone, body?.pin);
@@ -25,6 +25,17 @@ export class ReviewController {
   @Get('farmer/receipts/:id/photos')
   farmerReceiptPhotos(@Headers('authorization') auth: string, @Param('id') id: string) {
     return this.review.farmerReceiptPhotos(auth, id);
+  }
+
+  // Buyer
+  @Post('buyer/session')
+  buyerSession(@Body() body: any) {
+    return this.review.buyerSession(body?.identifier, body?.password);
+  }
+
+  @Get('buyer/purchases')
+  buyerPurchases(@Headers('authorization') auth: string) {
+    return this.review.buyerPurchases(auth);
   }
 
   // Admin
@@ -46,6 +57,21 @@ export class ReviewController {
   @Get('receipts/:id')
   receiptPhotos(@Headers('x-admin-id') adminId: string, @Param('id') id: string) {
     return this.review.adminReceiptPhotos(adminId, id);
+  }
+
+  @Get('buyer-accounts')
+  buyerAccounts(@Headers('x-admin-id') adminId: string) {
+    return this.review.adminBuyerAccounts(adminId);
+  }
+
+  @Get('buyer-accounts/:id/purchases')
+  buyerAccountPurchases(@Headers('x-admin-id') adminId: string, @Param('id') id: string) {
+    return this.review.adminBuyerPurchases(adminId, id);
+  }
+
+  @Post('buyer-accounts/:id/status')
+  setBuyerStatus(@Headers('x-admin-id') adminId: string, @Param('id') id: string, @Body() body: any) {
+    return this.review.adminSetBuyerStatus(adminId, id, body?.status);
   }
 
   // Agent (their own records only)
