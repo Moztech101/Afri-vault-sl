@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import Link from "next/link";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://agrivault-api-486y.onrender.com";
 
@@ -58,6 +59,9 @@ export default function FarmerDashboard() {
 
   const handleLogout = () => {
     localStorage.removeItem("agri_farmer");
+    try {
+      localStorage.removeItem("agri_farmer_token");
+    } catch {}
     router.push("/farmer/login");
   };
 
@@ -102,6 +106,14 @@ export default function FarmerDashboard() {
           {farmer.location && <p className="text-gray-400 text-xs mt-1">📍 {farmer.location}</p>}
         </div>
 
+        <Link
+          href="/farmer/receipts"
+          className="block bg-green-600 text-white rounded-xl shadow p-4 text-center font-bold hover:bg-green-700 transition"
+        >
+          📋 View receipts &amp; QR codes
+          <span className="block text-xs font-normal text-green-100 mt-0.5">Show a QR code as proof of your produce</span>
+        </Link>
+
         <div className="grid grid-cols-2 gap-3">
           <div className="bg-blue-50 rounded-xl p-3 text-center">
             <p className="text-xs text-blue-600 font-medium">Total Value</p>
@@ -122,18 +134,23 @@ export default function FarmerDashboard() {
         </div>
 
         <div className="bg-white rounded-xl shadow overflow-hidden">
-          <div className="p-4 border-b">
-            <h3 className="font-bold text-gray-800">📋 My Receipts</h3>
-            <p className="text-xs text-gray-500">
-              {receipts.length} warehouse receipt{receipts.length !== 1 ? "s" : ""}
-            </p>
+          <div className="p-4 border-b flex justify-between items-center">
+            <div>
+              <h3 className="font-bold text-gray-800">📋 My Receipts</h3>
+              <p className="text-xs text-gray-500">
+                {receipts.length} warehouse receipt{receipts.length !== 1 ? "s" : ""}
+              </p>
+            </div>
+            <Link href="/farmer/receipts" className="text-xs text-green-700 font-semibold underline">
+              View all →
+            </Link>
           </div>
           {receipts.length === 0 ? (
             <div className="p-6 text-center text-gray-400 text-sm">No receipts yet</div>
           ) : (
             <div className="divide-y">
               {receipts.map((r) => (
-                <div key={r.id} className="p-4 hover:bg-gray-50">
+                <Link key={r.id} href={`/farmer/receipts?open=${r.id}`} className="block p-4 hover:bg-gray-50">
                   <div className="flex justify-between items-start">
                     <div>
                       <p className="font-semibold text-gray-800 text-sm">
@@ -145,9 +162,10 @@ export default function FarmerDashboard() {
                     <div className="text-right">
                       <p className="font-bold text-green-600 text-sm">{money(r.total_value)}</p>
                       <p className="text-xs text-gray-500">{Number(r.net_weight_kg || 0).toFixed(1)} kg</p>
+                      <p className="text-[11px] text-green-700 mt-1">View QR ›</p>
                     </div>
                   </div>
-                </div>
+                </Link>
               ))}
             </div>
           )}
