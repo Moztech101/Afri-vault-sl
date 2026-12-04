@@ -6,8 +6,8 @@ import ReceiptQR from "@/app/_components/ReceiptQR";
 import { receiptUrl } from "@/lib/receipt";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://agrivault-api-486y.onrender.com";
-const TOKEN_KEY = "agri_buyer_token";
-const NAME_KEY = "agri_buyer_name";
+const TOKEN_KEY = "agri_buyer_receipts_token"; // its own key, so it never touches the login's token
+const NAME_KEY = "agri_buyer_receipts_name";
 
 const fmtNum = (n: any) => (n == null || n === "" ? "-" : Number(n).toLocaleString());
 const fmtDate = (d: any) => (d ? new Date(d).toLocaleDateString() : "-");
@@ -44,15 +44,12 @@ export default function BuyerReceipts() {
 
   useEffect(() => {
     let t = "";
-    try {
+        try {
       t = localStorage.getItem(TOKEN_KEY) || "";
       setName(localStorage.getItem(NAME_KEY) || "");
+      const b = JSON.parse(localStorage.getItem("agri_buyer") || "null");
+      if (b) setIdentifier(b.email || b.phone || "");
     } catch {}
-    if (t) load(t);
-    else {
-      setNeedLogin(true);
-      setLoading(false);
-    }
   }, [load]);
 
   const signIn = async (e: React.FormEvent) => {
