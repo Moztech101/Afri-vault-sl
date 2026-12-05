@@ -1,3 +1,4 @@
+import { MarketplaceModule } from './marketplace/marketplace.module';
 import { MarketModule } from './market/market.module';
 import { LeadsModule } from './leads/leads.module';
 import { ReviewModule } from './review/review.module';
@@ -49,6 +50,7 @@ import { BuyerAccount } from './buyer-accounts/entities/buyer-account.entity';
     ReviewModule,
     LeadsModule,
     MarketModule,
+    MarketplaceModule,
   ],
   controllers: [AppController],
   providers: [],
