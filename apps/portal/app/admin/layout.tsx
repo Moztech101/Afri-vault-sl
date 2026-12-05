@@ -14,6 +14,7 @@ const navItems = [
   { href: "/admin/payments", label: "Payments", icon: "💵", ownerOnly: false },
   { href: "/admin/payments/new", label: "Record Payment", icon: "💰", ownerOnly: false },
   { href: "/admin/storage-fees", label: "Storage Fees", icon: "🏭", ownerOnly: true },
+  { href: "/admin/warehouses", label: "Warehouses", icon: "🏬", ownerOnly: false },
   { href: "/admin/trading", label: "Trading", icon: "💹", ownerOnly: true },
   { href: "/admin/financing", label: "Input Financing", icon: "🌱", ownerOnly: true },
   { href: "/admin/buyers", label: "Buyer Accounts", icon: "🏪", ownerOnly: true },
