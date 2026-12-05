@@ -2,14 +2,14 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { nle } from "@/lib/currency";
+import { baseUnit, gradeLabel, gradeNote, plural, sizeText, unitLabel } from "@/lib/units";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://agrivault-api-486y.onrender.com";
 const TOKEN_KEY = "agri_buyer_receipts_token";
 const NAME_KEY = "agri_buyer_receipts_name";
 
 const n = (v: any) => Number(v) || 0;
-const money = (v: any) => `Le ${Math.round(n(v)).toLocaleString()}`;
-const kgFmt = (v: any) => `${n(v).toLocaleString(undefined, { maximumFractionDigits: 0 })} kg`;
 
 const EMOJI: Record<string, string> = {
   rice: "🌾", cassava: "🥔", groundnut: "🥜", maize: "🌽", cocoa: "🍫", coffee: "☕",
@@ -31,6 +31,10 @@ const getToken = () => {
     return "";
   }
 };
+
+// Words for a lot: "20 big bags", "50 kg per bag", "NLe 840 per big bag"
+const labelOf = (lot: any) => unitLabel(lot.crop_type, lot.sell_unit, n(lot.unit_size));
+const countText = (lot: any, count: number) => `${count.toLocaleString()} ${plural(labelOf(lot), count)}`;
 
 function Photo({ lot, className }: { lot: any; className: string }) {
   const [broken, setBroken] = useState(false);
@@ -63,11 +67,20 @@ export default function MarketplacePage() {
   const [buyer, setBuyer] = useState<any>(null);
 
   const [selected, setSelected] = useState<any>(null);
+  const [units, setUnits] = useState(1);
   const [needPassword, setNeedPassword] = useState(false);
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
   const [done, setDone] = useState<any>(null);
+
+  // Guest request (no account)
+  const [guestOpen, setGuestOpen] = useState(false);
+  const [gName, setGName] = useState("");
+  const [gPhone, setGPhone] = useState("");
+  const [gNote, setGNote] = useState("");
+  const [gTrap, setGTrap] = useState(""); // hidden field, only bots fill it
+  const [guestDone, setGuestDone] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -104,29 +117,36 @@ export default function MarketplacePage() {
         (!q || `${l.crop_type || ""} ${l.variety || ""} ${l.warehouse_location || ""}`.toLowerCase().includes(q))
     );
     const by: Record<string, (a: any, b: any) => number> = {
-      price_asc: (a, b) => n(a.list_price_per_kg) - n(b.list_price_per_kg),
-      price_desc: (a, b) => n(b.list_price_per_kg) - n(a.list_price_per_kg),
+      price_asc: (a, b) => n(a.price_per_base) - n(b.price_per_base),
+      price_desc: (a, b) => n(b.price_per_base) - n(a.price_per_base),
       weight_desc: (a, b) => n(b.net_weight_kg) - n(a.net_weight_kg),
       newest: (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
     };
     return [...list].sort(by[sort] || by.newest);
   }, [lots, search, crop, sort]);
 
+  const minFor = (lot: any) => Math.min(Math.max(1, n(lot.min_order_units)), n(lot.units_available));
+
   const openLot = (lot: any) => {
     setSelected(lot);
+    setUnits(minFor(lot));
     setMsg("");
     setNeedPassword(false);
     setPassword("");
+    setGuestOpen(false);
+    setGuestDone(false);
   };
 
-  const submitOrder = async (lot: any, token: string) => {
+  const clampUnits = (lot: any, v: number) => Math.max(minFor(lot), Math.min(n(lot.units_available), Math.floor(v) || minFor(lot)));
+
+  const submitOrder = async (lot: any, token: string, count: number) => {
     setBusy(true);
     setMsg("");
     try {
       const res = await fetch(`${API_URL}/marketplace/orders`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ stockId: lot.id }),
+        body: JSON.stringify({ stockId: lot.id, units: count }),
       });
       const data = await res.json().catch(() => ({}));
       if (res.status === 401) {
@@ -155,7 +175,7 @@ export default function MarketplacePage() {
       return;
     }
     const token = getToken();
-    if (token) submitOrder(lot, token);
+    if (token) submitOrder(lot, token, units);
     else {
       setNeedPassword(true);
       setMsg("");
@@ -185,17 +205,38 @@ export default function MarketplacePage() {
       } catch {}
       setPassword("");
       setNeedPassword(false);
-      await submitOrder(selected, data.token);
+      await submitOrder(selected, data.token, units);
     } catch {
       setMsg("Network error. Please try again.");
       setBusy(false);
     }
   };
 
+  const sendGuest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!selected) return;
+    setBusy(true);
+    setMsg("");
+    try {
+      const res = await fetch(`${API_URL}/marketplace/guest-orders`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ name: gName, phone: gPhone, message: gNote, stockId: selected.id, units, website: gTrap }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) setMsg(data?.message || "Could not send your request.");
+      else setGuestDone(true);
+    } catch {
+      setMsg("Network error. Please try again.");
+    }
+    setBusy(false);
+  };
+
+  // Compare with the board price, per kg, for bagged goods only
   const vsMarket = (lot: any) => {
     const m = n(lot.market_price);
-    if (!m) return null;
-    const pct = ((n(lot.list_price_per_kg) - m) / m) * 100;
+    if (!m || lot.sell_unit === "batta") return null;
+    const pct = ((n(lot.price_per_base) - m) / m) * 100;
     return { pct, m };
   };
 
@@ -222,140 +263,4 @@ export default function MarketplacePage() {
       </header>
 
       <main className="max-w-6xl mx-auto px-4 py-6">
-        <h1 className="text-2xl md:text-3xl font-bold text-gray-800">🏬 Available Crops for Sale</h1>
-        <p className="text-gray-500 mb-5">Verified, graded, warehouse-stored produce from Sierra Leone farmers. Each lot is sold whole.</p>
-
-        {done && (
-          <div className="bg-green-50 border border-green-200 rounded-xl p-4 mb-5 text-sm text-green-900">
-            <p className="font-bold">✅ Order placed. The lot is reserved for you.</p>
-            <p className="mt-1">
-              Receipt {done.receiptNumber} · {done.crop} {kgFmt(done.kg)} · total {money(done.total)}. AgriVault will contact you to
-              arrange payment and pickup.
-            </p>
-            <div className="mt-2 flex gap-4">
-              <Link href="/buyer/dashboard" className="underline font-semibold">View in my account</Link>
-              <button onClick={() => setDone(null)} className="underline">Dismiss</button>
-            </div>
-          </div>
-        )}
-
-        <div className="bg-white rounded-xl shadow p-3 mb-4 flex gap-2 flex-wrap">
-          <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search crop, variety, place..." className="px-3 py-2 border rounded-lg text-sm flex-1 min-w-[180px]" />
-          <select value={sort} onChange={(e) => setSort(e.target.value)} className="px-3 py-2 border rounded-lg text-sm">
-            <option value="newest">Newest</option>
-            <option value="price_asc">Price: low to high</option>
-            <option value="price_desc">Price: high to low</option>
-            <option value="weight_desc">Biggest lots</option>
-          </select>
-        </div>
-
-        {crops.length > 1 && (
-          <div className="flex gap-2 overflow-x-auto pb-2 mb-4">
-            <button onClick={() => setCrop("")} className={`px-3 py-1.5 rounded-full text-sm whitespace-nowrap ${crop === "" ? "bg-green-600 text-white" : "bg-white border text-gray-600"}`}>All</button>
-            {crops.map((c) => (
-              <button key={c} onClick={() => setCrop(c)} className={`px-3 py-1.5 rounded-full text-sm whitespace-nowrap ${crop === c ? "bg-green-600 text-white" : "bg-white border text-gray-600"}`}>
-                {emojiFor(c)} {c}
-              </button>
-            ))}
-          </div>
-        )}
-
-        {loading ? (
-          <div className="flex justify-center p-12">
-            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-600"></div>
-          </div>
-        ) : failed ? (
-          <div className="bg-red-50 text-red-700 rounded-xl p-6 text-center text-sm">
-            Could not load the marketplace. <button onClick={load} className="underline">Try again</button>
-          </div>
-        ) : shown.length === 0 ? (
-          <div className="bg-white rounded-xl shadow p-10 text-center">
-            <p className="text-gray-700 font-medium">{lots.length === 0 ? "No crops are listed right now." : "No crops match your search."}</p>
-            <p className="text-gray-500 text-sm mt-1">Looking for a specific crop or quantity? Tell us and we will find it for you.</p>
-            <Link href="/inquiry" className="inline-block mt-4 bg-green-600 text-white px-5 py-2 rounded-lg text-sm font-semibold">Send an inquiry</Link>
-          </div>
-        ) : (
-          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {shown.map((lot) => {
-              const cmp = vsMarket(lot);
-              return (
-                <div key={lot.id} className="bg-white rounded-xl shadow overflow-hidden flex flex-col">
-                  <button onClick={() => openLot(lot)} className="text-left">
-                    <Photo lot={lot} className="w-full h-44" />
-                  </button>
-                  <div className="p-4 flex-1 flex flex-col">
-                    <div className="flex justify-between items-start gap-2">
-                      <h3 className="font-bold text-gray-800">{lot.crop_type} {lot.variety || ""}</h3>
-                      {lot.grade && <span className="text-xs bg-amber-100 text-amber-800 px-2 py-0.5 rounded-full whitespace-nowrap">Grade {lot.grade}</span>}
-                    </div>
-                    <p className="text-xs text-gray-500 mt-0.5">
-                      📍 {lot.warehouse_name || "AgriVault warehouse"}{lot.warehouse_location ? `, ${lot.warehouse_location}` : ""}
-                    </p>
-                    <div className="mt-3 flex items-end justify-between">
-                      <div>
-                        <p className="text-xl font-bold text-green-700">{money(lot.list_price_per_kg)}<span className="text-xs font-normal text-gray-400"> /kg</span></p>
-                        <p className="text-xs text-gray-500">{kgFmt(lot.net_weight_kg)} · lot total {money(n(lot.net_weight_kg) * n(lot.list_price_per_kg))}</p>
-                      </div>
-                    </div>
-                    {cmp && (
-                      <p className={`text-xs mt-2 ${cmp.pct <= 0 ? "text-green-700" : "text-gray-500"}`}>
-                        {cmp.pct <= 0 ? "▼" : "▲"} {Math.abs(cmp.pct).toFixed(1)}% {cmp.pct <= 0 ? "below" : "above"} market ({money(cmp.m)}/kg)
-                      </p>
-                    )}
-                    <div className="mt-4 flex gap-2">
-                      <button onClick={() => openLot(lot)} className="flex-1 border border-green-600 text-green-700 py-2 rounded-lg text-sm font-semibold">Details</button>
-                      <button onClick={() => { openLot(lot); startOrder(lot); }} className="flex-1 bg-green-600 text-white py-2 rounded-lg text-sm font-semibold">Buy lot</button>
-                    </div>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        )}
-      </main>
-
-      {selected && (
-        <div className="fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={() => !busy && setSelected(null)}>
-          <div className="bg-white w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl max-h-[92vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
-            <Photo lot={selected} className="w-full h-56 sm:rounded-t-2xl" />
-            <div className="p-5">
-              <div className="flex justify-between items-start gap-2">
-                <h2 className="text-xl font-bold text-gray-800">{selected.crop_type} {selected.variety || ""}</h2>
-                <button onClick={() => setSelected(null)} className="text-gray-400 text-xl leading-none">✕</button>
-              </div>
-              <div className="grid grid-cols-2 gap-3 mt-4 text-sm">
-                <div className="bg-gray-50 rounded-lg p-3"><p className="text-xs text-gray-500">Price</p><p className="font-bold text-green-700">{money(selected.list_price_per_kg)} /kg</p></div>
-                <div className="bg-gray-50 rounded-lg p-3"><p className="text-xs text-gray-500">Quantity</p><p className="font-bold">{kgFmt(selected.net_weight_kg)}</p></div>
-                <div className="bg-gray-50 rounded-lg p-3"><p className="text-xs text-gray-500">Grade</p><p className="font-bold">{selected.grade || "Not graded"}</p></div>
-                <div className="bg-gray-50 rounded-lg p-3"><p className="text-xs text-gray-500">Moisture</p><p className="font-bold">{selected.moisture_level ? `${selected.moisture_level}%` : "-"}</p></div>
-              </div>
-              <p className="text-sm text-gray-600 mt-3">📍 {selected.warehouse_name || "AgriVault warehouse"}{selected.warehouse_location ? `, ${selected.warehouse_location}` : ""}</p>
-              {selected.description && <p className="text-sm text-gray-700 mt-3">{selected.description}</p>}
-              <div className="bg-green-50 rounded-lg p-3 mt-4 text-sm flex justify-between">
-                <span>Lot total</span>
-                <span className="font-bold text-green-800">{money(n(selected.net_weight_kg) * n(selected.list_price_per_kg))}</span>
-              </div>
-              <p className="text-xs text-gray-400 mt-1">Payment is arranged with AgriVault after you order. Any fees are confirmed on your receipt.</p>
-
-              {msg && <p className="text-sm text-red-600 mt-3">{msg}</p>}
-
-              {needPassword ? (
-                <form onSubmit={confirmPassword} className="mt-4 space-y-2">
-                  <p className="text-sm text-gray-600">Confirm your password to place this order{buyer?.companyName ? ` as ${buyer.companyName}` : ""}.</p>
-                  <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} className="w-full px-3 py-2 border rounded-lg" placeholder="Password" autoFocus />
-                  <button disabled={busy || !password} className="w-full bg-green-600 text-white py-3 rounded-xl font-semibold disabled:opacity-50">
-                    {busy ? "Placing order..." : "Confirm and place order"}
-                  </button>
-                </form>
-              ) : (
-                <button onClick={() => startOrder(selected)} disabled={busy} className="w-full mt-4 bg-green-600 text-white py-3 rounded-xl font-semibold disabled:opacity-50">
-                  {busy ? "Placing order..." : buyer ? "Buy this lot" : "Log in to buy"}
-                </button>
-              )}
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-}
+        <h1 className="text-2xl md:text-3xl font-bold text-gray-800">🏬 Available Crops for
