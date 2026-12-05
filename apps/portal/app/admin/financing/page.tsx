@@ -130,7 +130,7 @@ export default function FinancingPage() {
               <select required value={formData.farmerId} onChange={e => setFormData({...formData, farmerId: e.target.value})}
                 className="w-full px-3 py-2 border rounded-lg">
                 <option value="">Select farmer</option>
-                {farmers.map((f: any) => <option key={f.id} value={f.id}>{f.firstName} {f.lastName}</option>)}
+                {farmers.map((f: any) => <option key={f.id} value={f.id}>{f.full_name || `${f.firstName || ""} ${f.lastName || ""}`.trim()}</option>)}
               </select>
             </div>
             <div>
