@@ -1,7 +1,10 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, BadRequestException, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { CompanyStock } from './entities/company-stock.entity';
+
+// Profit on a sold row, falling back to cost / kg when there is no per-kg buy price
+const BUY_PRICE = `COALESCE(cs.purchase_price_per_kg, cs.total_purchase_cost / NULLIF(cs.net_weight_kg, 0))`;
 
 @Injectable()
 export class CompanyStockService {
@@ -9,51 +12,80 @@ export class CompanyStockService {
 
   async findAll() {
     return this.repo.query(`
-      SELECT cs.*, w.name as warehouse_name
+      SELECT cs.*,
+        w.warehouse_name AS warehouse_name,
+        CASE WHEN cs.status = 'sold'
+          THEN (cs.selling_price_per_kg - ${BUY_PRICE}) * cs.net_weight_kg
+          ELSE NULL END AS profit_loss
       FROM company_stock cs
-      LEFT JOIN warehouses w ON cs.warehouse_id = w.id
+      LEFT JOIN warehouses w ON cs.warehouse_id::text = w.id::text
       ORDER BY cs.created_at DESC
     `);
   }
 
   async findInStock() {
     return this.repo.query(`
-      SELECT cs.*, w.name as warehouse_name
+      SELECT cs.*, w.warehouse_name AS warehouse_name
       FROM company_stock cs
-      LEFT JOIN warehouses w ON cs.warehouse_id = w.id
+      LEFT JOIN warehouses w ON cs.warehouse_id::text = w.id::text
       WHERE cs.status = 'in_stock'
       ORDER BY cs.created_at DESC
     `);
   }
 
   async findById(id: string) {
-    const result = await this.repo.query(`SELECT * FROM company_stock WHERE id = $1`, [id]);
+    const result = await this.repo.query(`SELECT * FROM company_stock WHERE id::text = $1`, [id]);
     return result[0] || null;
   }
 
   async create(dto: any) {
+    let cropType = dto.cropType ?? dto.crop_type ?? null;
+    let variety = dto.variety ?? null;
+    let netWeightKg = dto.netWeightKg ?? dto.net_weight_kg ?? null;
+    let purchasePrice = dto.purchasePricePerKg ?? dto.purchase_price_per_kg ?? null;
+    const receiptId = dto.receiptId ?? dto.receipt_id ?? null;
+
+    // Fill any gaps from the intake receipt, so stock never loses its crop
+    if (receiptId && (!cropType || !netWeightKg || !purchasePrice)) {
+      const rows = await this.repo.query(
+        `SELECT crop_type, variety, net_weight_kg, price_per_kg FROM intake_receipts WHERE id::text = $1`,
+        [String(receiptId)],
+      );
+      const r = rows[0];
+      if (r) {
+        cropType = cropType || r.crop_type;
+        variety = variety || r.variety;
+        netWeightKg = netWeightKg || r.net_weight_kg;
+        purchasePrice = purchasePrice || r.price_per_kg;
+      }
+    }
+
+    const totalCost =
+      dto.totalPurchaseCost ??
+      dto.total_purchase_cost ??
+      (netWeightKg && purchasePrice ? Number(netWeightKg) * Number(purchasePrice) : null);
+
     const result = await this.repo.query(
-      `INSERT INTO company_stock 
+      `INSERT INTO company_stock
        (crop_type, variety, net_weight_kg, purchase_price_per_kg, selling_price_per_kg, total_purchase_cost, status, warehouse_id, receipt_id, product_image)
        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10) RETURNING *`,
       [
-        dto.cropType,
-        dto.variety,
-        dto.netWeightKg,
-        dto.purchasePricePerKg || null,
+        cropType,
+        variety,
+        netWeightKg,
+        purchasePrice || null,
         dto.sellingPricePerKg || null,
-        dto.totalPurchaseCost || null,
+        totalCost,
         dto.status || 'in_stock',
-        dto.warehouseId || null,
-        dto.receiptId || null,
+        dto.warehouseId || dto.warehouse_id || null,
+        receiptId,
         dto.productImage || null,
-      ]
+      ],
     );
     return result[0];
   }
 
   async purchaseFromFarmer(dto: any) {
-    // Buy from farmer and add to company stock
     const totalCost = Number(dto.netWeightKg) * Number(dto.purchasePricePerKg);
     return this.create({
       cropType: dto.cropType,
@@ -61,7 +93,7 @@ export class CompanyStockService {
       netWeightKg: dto.netWeightKg,
       purchasePricePerKg: dto.purchasePricePerKg,
       sellingPricePerKg: dto.sellingPricePerKg || null,
-      totalPurchaseCost: totalCost,
+      totalPurchaseCost: isFinite(totalCost) ? totalCost : null,
       status: 'in_stock',
       warehouseId: dto.warehouseId,
       receiptId: dto.receiptId,
@@ -69,23 +101,45 @@ export class CompanyStockService {
   }
 
   async sellStock(id: string, dto: any) {
-    await this.repo.query(
-      `UPDATE company_stock 
-       SET status = 'sold', buyer_id = $1, selling_price_per_kg = $2, sale_date = NOW() 
-       WHERE id = $3`,
-      [dto.buyerId, dto.sellingPricePerKg, id]
+    const price = Number(dto?.sellingPricePerKg);
+    if (!dto?.buyerId || !isFinite(price) || price <= 0) {
+      throw new BadRequestException('A buyer and a valid selling price are required');
+    }
+
+    // Only an item that is still in stock can be sold, and only once
+    const rows = await this.repo.query(
+      `UPDATE company_stock
+       SET status = 'sold', buyer_id = $1, selling_price_per_kg = $2, sale_date = NOW()
+       WHERE id::text = $3 AND status = 'in_stock'
+       RETURNING *`,
+      [dto.buyerId, price, id],
     );
-    return { success: true };
+    if (!rows.length) throw new NotFoundException('Stock not found or already sold');
+
+    const s = rows[0];
+    const kg = Number(s.net_weight_kg) || 0;
+    const buy =
+      Number(s.purchase_price_per_kg) || (kg > 0 ? (Number(s.total_purchase_cost) || 0) / kg : 0);
+    const profit = (price - buy) * kg;
+    const marginPercent = buy > 0 ? ((price - buy) / buy) * 100 : 0;
+
+    return { success: true, id: s.id, profit, marginPercent, revenue: price * kg };
   }
 
   async getStats() {
     const result = await this.repo.query(`
-      SELECT 
-        COUNT(*) as total_items,
-        COALESCE(SUM(net_weight_kg), 0) as total_kg,
-        COALESCE(SUM(total_purchase_cost), 0) as total_cost,
-        COUNT(CASE WHEN status = 'in_stock' THEN 1 END) as in_stock_count,
-        COUNT(CASE WHEN status = 'sold' THEN 1 END) as sold_count
+      SELECT
+        COUNT(*) AS total_items,
+        COALESCE(SUM(net_weight_kg), 0) AS total_kg,
+        COALESCE(SUM(total_purchase_cost), 0) AS total_cost,
+        COALESCE(SUM(total_purchase_cost), 0) AS total_invested,
+        COALESCE(SUM(CASE WHEN status = 'sold' THEN selling_price_per_kg * net_weight_kg ELSE 0 END), 0) AS total_revenue,
+        COALESCE(SUM(CASE WHEN status = 'sold'
+          THEN (selling_price_per_kg - COALESCE(purchase_price_per_kg, total_purchase_cost / NULLIF(net_weight_kg, 0))) * net_weight_kg
+          ELSE 0 END), 0) AS total_profit,
+        COALESCE(SUM(CASE WHEN status = 'in_stock' THEN total_purchase_cost ELSE 0 END), 0) AS inventory_value,
+        COUNT(CASE WHEN status = 'in_stock' THEN 1 END) AS in_stock_count,
+        COUNT(CASE WHEN status = 'sold' THEN 1 END) AS sold_count
       FROM company_stock
     `);
     return result[0];
@@ -93,15 +147,22 @@ export class CompanyStockService {
 
   async getProfitByCrop() {
     return this.repo.query(`
-      SELECT 
+      SELECT
         crop_type,
-        COALESCE(SUM(net_weight_kg), 0) as total_kg,
-        COALESCE(SUM(total_purchase_cost), 0) as total_cost,
-        COALESCE(SUM(CASE WHEN status = 'sold' THEN selling_price_per_kg * net_weight_kg ELSE 0 END), 0) as total_revenue,
-        COALESCE(SUM(CASE WHEN status = 'sold' THEN (selling_price_per_kg - purchase_price_per_kg) * net_weight_kg ELSE 0 END), 0) as profit
+        COUNT(*) AS items,
+        COUNT(CASE WHEN status = 'sold' THEN 1 END) AS trades,
+        COALESCE(SUM(net_weight_kg), 0) AS total_kg,
+        COALESCE(SUM(total_purchase_cost), 0) AS total_cost,
+        COALESCE(SUM(CASE WHEN status = 'sold' THEN selling_price_per_kg * net_weight_kg ELSE 0 END), 0) AS total_revenue,
+        COALESCE(SUM(CASE WHEN status = 'sold'
+          THEN (selling_price_per_kg - COALESCE(purchase_price_per_kg, total_purchase_cost / NULLIF(net_weight_kg, 0))) * net_weight_kg
+          ELSE 0 END), 0) AS profit,
+        COALESCE(SUM(CASE WHEN status = 'sold'
+          THEN (selling_price_per_kg - COALESCE(purchase_price_per_kg, total_purchase_cost / NULLIF(net_weight_kg, 0))) * net_weight_kg
+          ELSE 0 END), 0) AS total_profit
       FROM company_stock
       GROUP BY crop_type
-      ORDER BY profit DESC
+      ORDER BY total_profit DESC
     `);
   }
 }
