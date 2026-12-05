@@ -32,6 +32,12 @@ export class MarketplaceController {
     return res.status(404).send('No photo');
   }
 
+  // Anyone, no account: becomes a Buyer Lead
+  @Post('guest-orders')
+  guest(@Body() body: any) {
+    return this.svc.guestOrder(body);
+  }
+
   // Buyer (signed-in)
   @Post('orders')
   order(@Headers('authorization') auth: string, @Body() body: any) {
@@ -63,4 +69,4 @@ export class MarketplaceController {
   cancel(@Headers('x-admin-id') adminId: string, @Param('id') id: string) {
     return this.svc.adminCancelOrder(adminId, id);
   }
-         }
+}
