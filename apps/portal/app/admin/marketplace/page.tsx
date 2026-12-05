@@ -1,12 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
+import { nle } from "@/lib/currency";
+import { baseUnit, defaultPreset, gradesFor, plural, presetsFor, unitLabel, waLink } from "@/lib/units";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://agrivault-api-486y.onrender.com";
 
 const n = (v: any) => Number(v) || 0;
-const money = (v: any) => `Le ${Math.round(n(v)).toLocaleString()}`;
-const kgFmt = (v: any) => `${n(v).toLocaleString(undefined, { maximumFractionDigits: 0 })} kg`;
+const num = (v: any) => n(v).toLocaleString(undefined, { maximumFractionDigits: 1 });
 
 function adminId(): string {
   try {
@@ -30,23 +31,40 @@ async function api(path: string, method = "GET", body?: any) {
 }
 
 function ItemRow({ item, onSaved }: { item: any; onSaved: () => void }) {
-  const [price, setPrice] = useState(item.list_price_per_kg ? String(Math.round(n(item.list_price_per_kg))) : "");
-  const [grade, setGrade] = useState(item.grade || "");
-  const [desc, setDesc] = useState(item.description || "");
-  const [listed, setListed] = useState(!!item.listed);
+  const first = defaultPreset(item.crop_type);
+  const [sellUnit, setSellUnit] = useState<string>(item.sell_unit && item.unit_size ? item.sell_unit : first.unit);
+  const [size, setSize] = useState<string>(String(n(item.unit_size) || first.size));
+  const [price, setPrice] = useState<string>(item.list_price_per_unit ? String(n(item.list_price_per_unit)) : "");
+  const [minUnits, setMinUnits] = useState<string>(String(n(item.min_order_units) || 1));
+  const [grade, setGrade] = useState<string>(item.grade || "");
+  const [desc, setDesc] = useState<string>(item.description || "");
+  const [listed, setListed] = useState<boolean>(!!item.listed);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
-  const cost = n(item.purchase_price_per_kg) || (n(item.net_weight_kg) > 0 ? n(item.total_purchase_cost) / n(item.net_weight_kg) : 0);
-  const suggested = cost ? Math.ceil(cost * 1.2) : 0;
-  const margin = cost && n(price) ? ((n(price) - cost) / cost) * 100 : null;
-  const reserved = item.status === "reserved";
+  const sz = n(size);
+  const available = sz > 0 ? Math.floor(n(item.net_weight_kg) / sz) : 0;
+  const label = unitLabel(item.crop_type, sellUnit, sz);
+  const perBase = sz > 0 && n(price) > 0 ? n(price) / sz : 0;
+  const costPerBase = n(item.purchase_price_per_kg) || (n(item.net_weight_kg) > 0 ? n(item.total_purchase_cost) / n(item.net_weight_kg) : 0);
+  const ratio = costPerBase > 0 && perBase > 0 ? perBase / costPerBase : 0;
+  const currencyMismatch = ratio > 0 && (ratio < 0.2 || ratio > 20);
+  const margin = ratio > 0 && !currencyMismatch ? (ratio - 1) * 100 : null;
+  const grades = gradesFor(item.crop_type);
 
   const save = async () => {
     setSaving(true);
     setMsg(null);
     try {
-      await api(`admin/items/${item.id}`, "POST", { listed, listPricePerKg: price, grade, description: desc });
+      await api(`admin/items/${item.id}`, "POST", {
+        listed,
+        sellUnit,
+        unitSize: sz,
+        listPricePerUnit: price,
+        minOrderUnits: minUnits,
+        grade,
+        description: desc,
+      });
       setMsg({ ok: true, text: "Saved" });
       onSaved();
     } catch (e: any) {
@@ -60,44 +78,79 @@ function ItemRow({ item, onSaved }: { item: any; onSaved: () => void }) {
       <div className="flex justify-between items-start gap-2 flex-wrap">
         <div>
           <p className="font-bold text-gray-800">{item.crop_type || "Crop not recorded"} {item.variety || ""}</p>
-          <p className="text-xs text-gray-500">{kgFmt(item.net_weight_kg)} · {item.warehouse_name || "No warehouse"} · cost {money(cost)}/kg</p>
+          <p className="text-xs text-gray-500">
+            {num(item.net_weight_kg)} {baseUnit(sellUnit)} in stock · {item.warehouse_name || "No warehouse"}
+            {item.moisture_level ? ` · moisture ${item.moisture_level}%` : ""}
+          </p>
         </div>
-        <div className="flex gap-2">
-          {reserved && <span className="text-xs bg-orange-100 text-orange-700 px-2 py-1 rounded-full">Reserved by a buyer</span>}
-          <span className={`text-xs px-2 py-1 rounded-full ${listed ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-500"}`}>{listed ? "Listed" : "Not listed"}</span>
-        </div>
+        <span className={`text-xs px-2 py-1 rounded-full ${listed ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-500"}`}>
+          {listed ? "Listed" : "Not listed"}
+        </span>
+      </div>
+
+      <div className="flex gap-2 flex-wrap mt-3">
+        {presetsFor(item.crop_type).map((p) => (
+          <button
+            key={p.label}
+            type="button"
+            onClick={() => { setSellUnit(p.unit); setSize(String(p.size)); }}
+            className={`text-xs px-3 py-1.5 rounded-full border ${sellUnit === p.unit && sz === p.size ? "bg-green-600 text-white border-green-600" : "bg-white text-gray-600"}`}
+          >
+            {p.label}
+          </button>
+        ))}
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mt-3">
         <div>
-          <label className="block text-xs text-gray-600 mb-1">Price per kg (Le)</label>
-          <input type="number" min="0" value={price} onChange={(e) => setPrice(e.target.value)} className="w-full px-3 py-2 border rounded-lg text-sm" />
-          <p className="text-[11px] text-gray-400 mt-1">
-            {suggested ? `20% margin: ${money(suggested)}` : ""}
-            {item.market_price ? ` · market ${money(item.market_price)}` : ""}
-          </p>
+          <label className="block text-xs text-gray-600 mb-1">{sellUnit === "batta" ? "Litres per batta" : "kg printed on the bag"}</label>
+          <input type="number" min="1" value={size} onChange={(e) => setSize(e.target.value)} className="w-full px-3 py-2 border rounded-lg text-sm" />
+        </div>
+        <div>
+          <label className="block text-xs text-gray-600 mb-1">Price per {label} (NLe)</label>
+          <input type="number" min="0" step="any" value={price} onChange={(e) => setPrice(e.target.value)} className="w-full px-3 py-2 border rounded-lg text-sm" />
+        </div>
+        <div>
+          <label className="block text-xs text-gray-600 mb-1">Minimum order ({plural(label, 2)})</label>
+          <input type="number" min="1" value={minUnits} onChange={(e) => setMinUnits(e.target.value)} className="w-full px-3 py-2 border rounded-lg text-sm" />
         </div>
         <div>
           <label className="block text-xs text-gray-600 mb-1">Grade</label>
           <select value={grade} onChange={(e) => setGrade(e.target.value)} className="w-full px-3 py-2 border rounded-lg text-sm">
             <option value="">Not graded</option>
-            <option value="A">A</option>
-            <option value="B">B</option>
-            <option value="C">C</option>
+            {grades.map((g) => (
+              <option key={g} value={g}>{g}</option>
+            ))}
+            {grade && !grades.includes(grade) && <option value={grade}>{grade}</option>}
           </select>
         </div>
-        <div className="col-span-2">
-          <label className="block text-xs text-gray-600 mb-1">Note for buyers (optional)</label>
-          <input value={desc} onChange={(e) => setDesc(e.target.value)} maxLength={500} className="w-full px-3 py-2 border rounded-lg text-sm" placeholder="e.g. Freshly harvested, dried to 12%" />
-        </div>
+      </div>
+
+      <div className="mt-3">
+        <label className="block text-xs text-gray-600 mb-1">Note for buyers (optional)</label>
+        <input value={desc} onChange={(e) => setDesc(e.target.value)} maxLength={500} className="w-full px-3 py-2 border rounded-lg text-sm" placeholder="e.g. Freshly harvested, dried to 12%" />
+      </div>
+
+      <div className="text-xs text-gray-500 mt-3 space-y-0.5">
+        <p>
+          Buyers will see <b>{available.toLocaleString()} {plural(label, available)}</b> of {sz} {baseUnit(sellUnit)}
+          {perBase ? ` · ${nle(perBase)} per ${baseUnit(sellUnit)}` : ""}
+          {item.market_price && sellUnit !== "batta" ? ` · board price ${nle(item.market_price)}/kg` : ""}
+        </p>
+        {costPerBase > 0 && <p>Your cost: {nle(costPerBase)} per {baseUnit(sellUnit)} as recorded.</p>}
+        {margin !== null && <p className={margin >= 0 ? "text-green-700" : "text-red-600"}>Margin {margin.toFixed(1)}%</p>}
+        {currencyMismatch && (
+          <p className="text-amber-700">
+            The recorded cost and this price look like different leone units (old leones vs NLe). Check before listing.
+          </p>
+        )}
       </div>
 
       <div className="flex items-center gap-4 mt-3 flex-wrap">
         <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={listed} disabled={reserved} onChange={(e) => setListed(e.target.checked)} />
+          <input type="checkbox" checked={listed} onChange={(e) => setListed(e.target.checked)} />
           Show on marketplace
         </label>
-        {margin !== null && <span className={`text-xs ${margin >= 0 ? "text-green-700" : "text-red-600"}`}>Margin {margin.toFixed(1)}%</span>}
         <button onClick={save} disabled={saving} className="ml-auto bg-green-600 text-white px-4 py-2 rounded-lg text-sm disabled:opacity-50">
           {saving ? "Saving..." : "Save"}
         </button>
@@ -131,7 +184,7 @@ export default function AdminMarketplace() {
   }, [load]);
 
   const act = async (id: string, what: "confirm" | "cancel") => {
-    const text = what === "confirm" ? "Confirm that payment was received? The lot will be marked SOLD." : "Cancel this order? The lot goes back on sale.";
+    const text = what === "confirm" ? "Confirm that payment was received? The order will be marked SOLD." : "Cancel this order? The stock goes back on sale.";
     if (!confirm(text)) return;
     try {
       await api(`admin/orders/${id}/${what}`, "POST");
@@ -140,6 +193,9 @@ export default function AdminMarketplace() {
       alert(e.message);
     }
   };
+
+  const orderQty = (o: any) =>
+    o.units ? `${num(o.units)} ${plural(o.unit_label || "bag", n(o.units))} × ${num(o.unit_size)}` : `${num(o.quantity_kg)} kg`;
 
   const pending = orders.filter((o) => o.status === "pending");
   const listedCount = items.filter((i) => i.listed).length;
@@ -166,7 +222,7 @@ export default function AdminMarketplace() {
       <div className="grid grid-cols-3 gap-3 mb-4">
         <div className="bg-green-50 rounded-xl p-3 text-center"><p className="text-xs text-green-600">Listed lots</p><p className="font-bold text-green-800">{listedCount}</p></div>
         <div className="bg-orange-50 rounded-xl p-3 text-center"><p className="text-xs text-orange-600">Orders waiting</p><p className="font-bold text-orange-800">{pending.length}</p></div>
-        <div className="bg-blue-50 rounded-xl p-3 text-center"><p className="text-xs text-blue-600">Stock items</p><p className="font-bold text-blue-800">{items.length}</p></div>
+        <div className="bg-blue-50 rounded-xl p-3 text-center"><p className="text-xs text-blue-600">Stock lots</p><p className="font-bold text-blue-800">{items.length}</p></div>
       </div>
 
       <div className="flex gap-2 mb-4">
@@ -188,41 +244,53 @@ export default function AdminMarketplace() {
           <table className="w-full text-left text-sm">
             <thead className="bg-gray-50">
               <tr>
-                {["Date", "Receipt", "Buyer", "Crop", "Weight", "Total", "Status", "Action"].map((h) => (
+                {["Date", "Receipt", "Buyer", "Crop", "Quantity", "Total", "Status", "Action"].map((h) => (
                   <th key={h} className="px-4 py-3 font-semibold text-gray-600">{h}</th>
                 ))}
               </tr>
             </thead>
             <tbody>
-              {orders.map((o) => (
-                <tr key={o.id} className="border-t hover:bg-gray-50">
-                  <td className="px-4 py-3 text-xs">{new Date(o.created_at).toLocaleDateString()}</td>
-                  <td className="px-4 py-3 font-mono text-xs">{o.receipt_number}</td>
-                  <td className="px-4 py-3">
-                    <p className="font-medium">{o.company_name || "-"}</p>
-                    <p className="text-xs text-gray-500">{o.contact_person || ""} {o.phone ? `· ${o.phone}` : ""}</p>
-                  </td>
-                  <td className="px-4 py-3">{o.crop_type} {o.variety || ""}</td>
-                  <td className="px-4 py-3">{kgFmt(o.quantity_kg)}</td>
-                  <td className="px-4 py-3 font-bold">{money(o.total_paid)}</td>
-                  <td className="px-4 py-3">
-                    <span className={`text-xs px-2 py-1 rounded-full ${o.status === "completed" ? "bg-green-100 text-green-700" : o.status === "pending" ? "bg-yellow-100 text-yellow-700" : "bg-gray-100 text-gray-600"}`}>{o.status}</span>
-                  </td>
-                  <td className="px-4 py-3">
-                    {o.status === "pending" && (
-                      <div className="flex gap-2">
-                        <button onClick={() => act(o.id, "confirm")} className="bg-green-600 text-white text-xs px-3 py-1 rounded-lg whitespace-nowrap">Payment received</button>
-                        <button onClick={() => act(o.id, "cancel")} className="bg-gray-200 text-gray-700 text-xs px-3 py-1 rounded-lg">Cancel</button>
-                      </div>
-                    )}
-                  </td>
-                </tr>
-              ))}
+              {orders.map((o) => {
+                const wa = waLink(
+                  o.phone,
+                  `Hello ${o.contact_person || o.company_name || ""}, this is AgriVault about your order ${o.receipt_number} (${orderQty(o)} of ${o.crop_type}, total ${nle(o.total_paid)}).`
+                );
+                return (
+                  <tr key={o.id} className="border-t hover:bg-gray-50">
+                    <td className="px-4 py-3 text-xs">{new Date(o.created_at).toLocaleDateString()}</td>
+                    <td className="px-4 py-3 font-mono text-xs">{o.receipt_number}</td>
+                    <td className="px-4 py-3">
+                      <p className="font-medium">{o.company_name || "-"}</p>
+                      <p className="text-xs text-gray-500">{o.contact_person || ""} {o.phone ? `· ${o.phone}` : ""}</p>
+                      {o.phone && (
+                        <div className="flex gap-3 mt-1 text-xs">
+                          <a href={`tel:${o.phone}`} className="text-blue-600 underline">Call</a>
+                          {wa && <a href={wa} target="_blank" rel="noreferrer" className="text-green-700 underline">WhatsApp</a>}
+                        </div>
+                      )}
+                    </td>
+                    <td className="px-4 py-3">{o.crop_type} {o.variety || ""}</td>
+                    <td className="px-4 py-3">{orderQty(o)}</td>
+                    <td className="px-4 py-3 font-bold">{nle(o.total_paid)}</td>
+                    <td className="px-4 py-3">
+                      <span className={`text-xs px-2 py-1 rounded-full ${o.status === "completed" ? "bg-green-100 text-green-700" : o.status === "pending" ? "bg-yellow-100 text-yellow-700" : "bg-gray-100 text-gray-600"}`}>{o.status}</span>
+                    </td>
+                    <td className="px-4 py-3">
+                      {o.status === "pending" && (
+                        <div className="flex gap-2">
+                          <button onClick={() => act(o.id, "confirm")} className="bg-green-600 text-white text-xs px-3 py-1 rounded-lg whitespace-nowrap">Payment received</button>
+                          <button onClick={() => act(o.id, "cancel")} className="bg-gray-200 text-gray-700 text-xs px-3 py-1 rounded-lg">Cancel</button>
+                        </div>
+                      )}
+                    </td>
+                  </tr>
+                );
+              })}
             </tbody>
           </table>
-          {orders.length === 0 && <p className="text-center text-gray-500 p-10">No orders yet.</p>}
+          {orders.length === 0 && <p className="text-center text-gray-500 p-10">No orders yet. Unconfirmed orders are released after 48 hours.</p>}
         </div>
       )}
     </div>
   );
-}
+          }
