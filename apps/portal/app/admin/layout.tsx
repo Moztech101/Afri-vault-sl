@@ -4,8 +4,6 @@ import { useEffect, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
 
-const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://agrivault-api-486y.onrender.com";
-
 const navItems = [
   { href: "/admin/revenue", label: "Revenue", icon: "💰", ownerOnly: true },
   { href: "/admin", label: "Dashboard", icon: "📊", ownerOnly: false },
@@ -18,20 +16,19 @@ const navItems = [
   { href: "/admin/storage-fees", label: "Storage Fees", icon: "🏭", ownerOnly: true },
   { href: "/admin/trading", label: "Trading", icon: "💹", ownerOnly: true },
   { href: "/admin/financing", label: "Input Financing", icon: "🌱", ownerOnly: true },
-  { href: "/admin/buyers", label: "Buyers", icon: "🏪", ownerOnly: true },
-  { href: "/admin/buyer-accounts", label: "Buyer Accounts", icon: "👤", ownerOnly: true },
+  { href: "/admin/buyers", label: "Buyer Accounts", icon: "🏪", ownerOnly: true },
   { href: "/admin/buyer-purchases", label: "Purchases", icon: "🛒", ownerOnly: true },
   { href: "/admin/buyer-leads", label: "Buyer Leads", icon: "📬", ownerOnly: true },
   { href: "/admin/price-analytics", label: "Price Analytics", icon: "📈", ownerOnly: true },
-  { href: "/admin/prices", label: "Price Board", icon: "💎", ownerOnly: true },
-  { href: "/admin/reports", label: "Reports", icon: "📈", ownerOnly: true },
+  { href: "/admin/prices", label: "Price Board", icon: "💎", ownerOnly: false },
+  { href: "/admin/reports", label: "Reports", icon: "📑", ownerOnly: true },
   { href: "/admin/sms", label: "SMS Logs", icon: "📱", ownerOnly: true },
   { href: "/admin/settings", label: "Settings", icon: "⚙️", ownerOnly: false },
 ];
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
-  const pathname = usePathname();
+  const pathname = usePathname() || "";
   const [admin, setAdmin] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [sidebarOpen, setSidebarOpen] = useState(false);
@@ -39,16 +36,12 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   const isLoginPage = pathname === "/admin/login";
 
   useEffect(() => {
-    // Login page manages its own state — skip the auth gate entirely
     if (isLoginPage) {
       setLoading(false);
       return;
     }
 
-    // CRITICAL FIX: Always stop loading after max 2 seconds
-    const timeout = setTimeout(() => {
-      setLoading(false);
-    }, 2000);
+    const timeout = setTimeout(() => setLoading(false), 2000);
 
     const stored = localStorage.getItem("agri_admin");
     if (!stored) {
@@ -60,7 +53,6 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
     try {
       const a = JSON.parse(stored);
-      // Basic validation - must have username and role
       if (!a.username || !a.role) {
         localStorage.removeItem("agri_admin");
         setLoading(false);
@@ -86,12 +78,10 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
     router.push("/admin/login");
   };
 
-  // Login page renders its own UI, untouched by the sidebar/auth chrome
   if (isLoginPage) {
     return <>{children}</>;
   }
 
-  // NEVER show loading for more than 2 seconds
   if (loading) {
     return (
       <div className="min-h-screen bg-gray-50 flex flex-col items-center justify-center p-4">
@@ -105,21 +95,27 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   if (!admin) return null;
 
   const isOwner = admin.role === "owner";
-  const visibleNav = navItems.filter(item => !item.ownerOnly || isOwner);
+  const visibleNav = navItems.filter((item) => !item.ownerOnly || isOwner);
+
+  // Only the most specific menu item is highlighted
+  const matches = visibleNav.filter(
+    (item) => pathname === item.href || (item.href !== "/admin" && pathname.startsWith(item.href + "/"))
+  );
+  const activeHref = matches.length
+    ? matches.reduce((a, b) => (b.href.length > a.href.length ? b : a)).href
+    : "";
 
   return (
     <div className="min-h-screen bg-gray-50 flex">
-      {/* Mobile Overlay */}
       {sidebarOpen && (
-        <div 
-          className="fixed inset-0 bg-black/40 z-40 md:hidden backdrop-blur-sm" 
-          onClick={() => setSidebarOpen(false)} 
+        <div
+          className="fixed inset-0 bg-black/40 z-40 md:hidden backdrop-blur-sm"
+          onClick={() => setSidebarOpen(false)}
         />
       )}
 
-      {/* Sidebar */}
       <aside className={`
-        fixed md:sticky top-0 left-0 z-50 h-screen bg-white border-r border-gray-200 
+        fixed md:sticky top-0 left-0 z-50 h-screen bg-white border-r border-gray-200
         w-[280px] flex flex-col transition-transform duration-300 ease-in-out shadow-xl md:shadow-none
         ${sidebarOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"}
       `}>
@@ -145,15 +141,15 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
 
         <nav className="flex-1 overflow-y-auto p-2 space-y-0.5">
           {visibleNav.map((item) => {
-            const active = pathname === item.href || pathname.startsWith(item.href + "/");
+            const active = item.href === activeHref;
             return (
               <Link
                 key={item.href}
                 href={item.href}
                 onClick={() => setSidebarOpen(false)}
                 className={`flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm transition ${
-                  active 
-                    ? "bg-green-50 text-green-700 font-semibold" 
+                  active
+                    ? "bg-green-50 text-green-700 font-semibold"
                     : "text-gray-600 hover:bg-gray-50"
                 }`}
               >
@@ -175,9 +171,7 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
         </div>
       </aside>
 
-      {/* Main Content */}
-      <main className="flex-1 min-h-screen w-full">
-        {/* Mobile Header */}
+      <main className="flex-1 min-h-screen w-full min-w-0">
         <div className="md:hidden bg-white border-b px-4 py-3 flex items-center gap-3 sticky top-0 z-30">
           <button onClick={() => setSidebarOpen(true)} className="text-xl text-gray-600 p-1">☰</button>
           <div className="flex items-center gap-2">
