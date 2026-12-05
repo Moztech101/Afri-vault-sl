@@ -1,27 +1,66 @@
-import { Controller, Get, Post, Body, Param } from '@nestjs/common';
+import { Controller, Get, Post, Body, Param, Query, Headers, Res } from '@nestjs/common';
+import type { Response } from 'express';
 import { MarketplaceService } from './marketplace.service';
 
 @Controller('marketplace')
 export class MarketplaceController {
-  constructor(private readonly marketplaceService: MarketplaceService) {}
+  constructor(private readonly svc: MarketplaceService) {}
 
+  // Public
   @Get('listings')
-  getListings() {
-    return this.marketplaceService.getListings();
+  listings(@Query() q: any) {
+    return this.svc.listings(q);
   }
 
   @Get('listings/:id')
-  getListingDetail(@Param('id') id: string) {
-    return this.marketplaceService.getListingDetail(id);
+  listing(@Param('id') id: string) {
+    return this.svc.listing(id);
   }
 
-  @Post('inquiry')
-  createInquiry(@Body() data: any) {
-    return this.marketplaceService.createInquiry(data);
+  @Get('photo/:id')
+  async photo(@Param('id') id: string, @Res() res: Response) {
+    const src = await this.svc.photoSource(id);
+    if (!src) return res.status(404).send('No photo');
+    res.setHeader('Cross-Origin-Resource-Policy', 'cross-origin');
+    res.setHeader('Cache-Control', 'public, max-age=3600');
+    const m = /^data:([^;]+);base64,([\s\S]+)$/.exec(src);
+    if (m) {
+      res.setHeader('Content-Type', m[1]);
+      return res.send(Buffer.from(m[2], 'base64'));
+    }
+    if (/^https?:\/\//i.test(src)) return res.redirect(src);
+    return res.status(404).send('No photo');
   }
 
-  @Post('login')
-  login(@Body() dto: any) {
-    return this.marketplaceService.login(dto);
+  // Buyer (signed-in)
+  @Post('orders')
+  order(@Headers('authorization') auth: string, @Body() body: any) {
+    return this.svc.createOrder(auth, body);
   }
-}
+
+  // Admin
+  @Get('admin/items')
+  adminItems(@Headers('x-admin-id') adminId: string) {
+    return this.svc.adminItems(adminId);
+  }
+
+  @Post('admin/items/:id')
+  adminUpdate(@Headers('x-admin-id') adminId: string, @Param('id') id: string, @Body() body: any) {
+    return this.svc.adminUpdateItem(adminId, id, body);
+  }
+
+  @Get('admin/orders')
+  adminOrders(@Headers('x-admin-id') adminId: string) {
+    return this.svc.adminOrders(adminId);
+  }
+
+  @Post('admin/orders/:id/confirm')
+  confirm(@Headers('x-admin-id') adminId: string, @Param('id') id: string) {
+    return this.svc.adminConfirmOrder(adminId, id);
+  }
+
+  @Post('admin/orders/:id/cancel')
+  cancel(@Headers('x-admin-id') adminId: string, @Param('id') id: string) {
+    return this.svc.adminCancelOrder(adminId, id);
+  }
+         }
