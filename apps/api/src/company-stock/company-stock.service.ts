@@ -5,6 +5,8 @@ import { CompanyStock } from './entities/company-stock.entity';
 
 // Profit on a sold row, falling back to cost / kg when there is no per-kg buy price
 const BUY_PRICE = `COALESCE(cs.purchase_price_per_kg, cs.total_purchase_cost / NULLIF(cs.net_weight_kg, 0))`;
+const rowsOf = (r: any): any[] =>
+  Array.isArray(r) && r.length === 2 && Array.isArray(r[0]) && typeof r[1] === 'number' ? r[0] : r;
 
 @Injectable()
 export class CompanyStockService {
@@ -107,13 +109,13 @@ export class CompanyStockService {
     }
 
     // Only an item that is still in stock can be sold, and only once
-    const rows = await this.repo.query(
+     const rows = rowsOf(await this.repo.query(
       `UPDATE company_stock
        SET status = 'sold', buyer_id = $1, selling_price_per_kg = $2, sale_date = NOW()
        WHERE id::text = $3 AND status = 'in_stock'
        RETURNING *`,
       [dto.buyerId, price, id],
-    );
+    ));
     if (!rows.length) throw new NotFoundException('Stock not found or already sold');
 
     const s = rows[0];
