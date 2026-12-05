@@ -1,13 +1,20 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://agrivault-api-486y.onrender.com";
+const RATE = 100; // Le per kg per month
 
-// Safe fetch: always returns an array, never throws
-async function fetchList(url: string): Promise<any[]> {
+const pick = (o: any, ...keys: string[]) => {
+  for (const k of keys) {
+    if (o && o[k] !== undefined && o[k] !== null && o[k] !== "") return o[k];
+  }
+  return undefined;
+};
+
+async function fetchList(url: string, headers: Record<string, string> = {}): Promise<any[]> {
   try {
-    const res = await fetch(url);
+    const res = await fetch(url, { headers, cache: "no-store" });
     if (!res.ok) return [];
     const data = await res.json();
     return Array.isArray(data) ? data : [];
@@ -16,39 +23,46 @@ async function fetchList(url: string): Promise<any[]> {
   }
 }
 
-// Safe fetch for a single object (like stats)
-async function fetchObject(url: string): Promise<any | null> {
+function adminId(): string {
   try {
-    const res = await fetch(url);
-    if (!res.ok) return null;
-    const data = await res.json();
-    return data && typeof data === "object" && !Array.isArray(data) ? data : null;
+    const a = JSON.parse(localStorage.getItem("agri_admin") || "{}");
+    return String(a.id || a.adminId || "");
   } catch {
-    return null;
+    return "";
   }
 }
 
-const money = (v: any) => `Le ${Number(v || 0).toLocaleString()}`;
+const money = (v: any) => `Le ${Math.round(Number(v) || 0).toLocaleString()}`;
+const kg = (v: any) => `${(Number(v) || 0).toLocaleString(undefined, { maximumFractionDigits: 1 })} kg`;
+const fmtDate = (d: any) => {
+  const t = new Date(d);
+  return isNaN(t.getTime()) ? "-" : t.toLocaleDateString();
+};
+const farmerName = (f: any) =>
+  pick(f, "full_name", "fullName") || `${f?.firstName || ""} ${f?.lastName || ""}`.trim() || "";
 
 export default function StorageFeesPage() {
   const [fees, setFees] = useState<any[]>([]);
   const [farmers, setFarmers] = useState<any[]>([]);
   const [receipts, setReceipts] = useState<any[]>([]);
-  const [stats, setStats] = useState<any>(null);
+  const [warehouses, setWarehouses] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [recalculating, setRecalculating] = useState(false);
+  const [statusFilter, setStatusFilter] = useState("all");
+  const [whFilter, setWhFilter] = useState("all");
 
   const fetchData = async () => {
-    const [feesData, farmersData, receiptsData, statsData] = await Promise.all([
+    const [f, fa, wh] = await Promise.all([
       fetchList(`${API_URL}/storage-fees`),
       fetchList(`${API_URL}/farmers`),
-      fetchList(`${API_URL}/intake-receipts`),
-      fetchObject(`${API_URL}/storage-fees/stats`),
+      fetchList(`${API_URL}/warehouses`),
     ]);
-    setFees(feesData);
-    setFarmers(farmersData);
-    setReceipts(receiptsData);
-    setStats(statsData);
+    let r = await fetchList(`${API_URL}/review/receipts`, { "x-admin-id": adminId() });
+    if (r.length === 0) r = await fetchList(`${API_URL}/intake-receipts`);
+    setFees(f);
+    setFarmers(fa);
+    setWarehouses(wh);
+    setReceipts(r);
     setLoading(false);
   };
 
@@ -56,29 +70,66 @@ export default function StorageFeesPage() {
     fetchData();
   }, []);
 
-  const getFarmerName = (farmerId?: string | null) => {
-    if (!farmerId) return "-";
-    const f = farmers.find((farmer) => farmer.id === farmerId);
-    return f?.full_name || f?.fullName || farmerId.slice(0, 8);
+  const whName = (id: any, direct?: any) => {
+    if (direct) return String(direct);
+    if (!id) return "Not assigned";
+    const w = warehouses.find((x) => String(x.id) === String(id));
+    return String(pick(w, "warehouse_name", "name") || String(id).slice(0, 8));
   };
 
-  const getReceiptNumber = (receiptId?: string | null) => {
-    if (!receiptId) return "-";
-    const r = receipts.find((receipt) => receipt.id === receiptId);
-    return r?.receipt_number || r?.receiptNumber || receiptId.slice(0, 8);
-  };
+  const rows = useMemo(() => {
+    return fees.map((fee) => {
+      const receiptId = pick(fee, "receipt_id", "intake_receipt_id", "receiptId");
+      const rec = receipts.find((r) => String(r.id) === String(receiptId));
+      const farmerId = pick(fee, "farmer_id", "farmerId") ?? rec?.farmer_id;
+      const fm = farmers.find((x) => String(x.id) === String(farmerId));
+      const warehouseId = pick(fee, "warehouse_id") ?? rec?.warehouse_id;
+      const status = String(fee.status || "").toLowerCase();
+      return {
+        id: fee.id,
+        receiptId: receiptId ? String(receiptId) : "",
+        date: pick(fee, "created_at", "createdAt"),
+        farmer: String(pick(fee, "farmer_name") || farmerName(fm) || pick(rec, "farmer_name") || (farmerId ? String(farmerId).slice(0, 8) : "-")),
+        receiptNo: String(pick(rec, "receipt_number", "receiptNumber") || pick(fee, "receipt_number") || (receiptId ? String(receiptId).slice(0, 8) : "-")),
+        warehouse: whName(warehouseId, pick(fee, "warehouse_name") || pick(rec, "warehouse_name")),
+        weight: Number(pick(fee, "net_weight_kg", "weight_kg") ?? rec?.net_weight_kg) || 0,
+        rate: Number(pick(fee, "fee_per_kg_per_month")) || RATE,
+        months: pick(fee, "months_stored"),
+        total: Number(pick(fee, "total_fee", "amount")) || 0,
+        paid: status === "paid",
+      };
+    });
+  }, [fees, receipts, farmers, warehouses]);
 
-  const markAsPaid = async (receiptId?: string | null) => {
+  const warehouseNames = useMemo(() => Array.from(new Set(rows.map((r) => r.warehouse))).sort(), [rows]);
+
+  const shown = rows.filter(
+    (r) =>
+      (statusFilter === "all" || (statusFilter === "paid" ? r.paid : !r.paid)) &&
+      (whFilter === "all" || r.warehouse === whFilter)
+  );
+
+  const totalFees = rows.reduce((s, r) => s + r.total, 0);
+  const due = rows.filter((r) => !r.paid).reduce((s, r) => s + r.total, 0);
+  const paid = rows.filter((r) => r.paid).reduce((s, r) => s + r.total, 0);
+
+  // Receipts with no fee row yet, with a rough estimate
+  const billed = new Set(rows.map((r) => r.receiptId).filter(Boolean));
+  const unbilled = receipts.filter((r) => !billed.has(String(r.id)));
+  const estimate = unbilled.reduce((s, r) => {
+    const weight = Number(pick(r, "net_weight_kg", "netWeightKg")) || 0;
+    const days = (Date.now() - new Date(pick(r, "created_at", "createdAt") || Date.now()).getTime()) / 86400000;
+    return s + weight * RATE * Math.max(1, Math.ceil(days / 30));
+  }, 0);
+
+  const markAsPaid = async (receiptId: string) => {
     if (!receiptId) return alert("This fee has no receipt linked.");
     if (!confirm("Mark this storage fee as paid?")) return;
     try {
       const res = await fetch(`${API_URL}/storage-fees/pay/${receiptId}`, { method: "POST" });
-      if (res.ok) {
-        await fetchData();
-      } else {
-        alert("Failed to mark as paid");
-      }
-    } catch (e) {
+      if (res.ok) await fetchData();
+      else alert("Failed to mark as paid");
+    } catch {
       alert("Network error");
     }
   };
@@ -87,10 +138,10 @@ export default function StorageFeesPage() {
     setRecalculating(true);
     try {
       const res = await fetch(`${API_URL}/storage-fees/recalculate`, { method: "POST" });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
       alert(data?.message || "Done");
       await fetchData();
-    } catch (e) {
+    } catch {
       alert("Failed to recalculate");
     } finally {
       setRecalculating(false);
@@ -106,85 +157,82 @@ export default function StorageFeesPage() {
 
   return (
     <div>
-      <div className="flex justify-between items-center mb-2">
-        <h1 className="text-2xl font-bold text-gray-800">Storage Fees</h1>
-        <button
-          onClick={recalculateFees}
-          disabled={recalculating}
-          className="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm hover:bg-blue-700 transition disabled:opacity-50"
-        >
+      <div className="flex justify-between items-center gap-3 flex-wrap mb-2">
+        <h1 className="text-2xl font-bold text-gray-800">🏭 Storage Fees</h1>
+        <button onClick={recalculateFees} disabled={recalculating} className="bg-blue-600 text-white px-4 py-2 rounded-lg text-sm disabled:opacity-50">
           {recalculating ? "Recalculating..." : "🔄 Recalculate Fees"}
         </button>
       </div>
-      <p className="text-gray-500 mb-6">
-        Revenue from warehouse storage — Le 100 per kg per month. Auto-compounds after 30 days.
-      </p>
+      <p className="text-gray-500 mb-6">Revenue from warehouse storage: Le {RATE} per kg per month.</p>
 
-      {stats && (
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-          <div className="bg-blue-50 rounded-xl p-4 text-center">
-            <p className="text-xs text-blue-600 font-medium">Total Fees</p>
-            <p className="text-lg font-bold text-blue-800">{money(stats.total_fees)}</p>
-          </div>
-          <div className="bg-orange-50 rounded-xl p-4 text-center">
-            <p className="text-xs text-orange-600 font-medium">Pending</p>
-            <p className="text-lg font-bold text-orange-800">{money(stats.pending_fees)}</p>
-          </div>
-          <div className="bg-green-50 rounded-xl p-4 text-center">
-            <p className="text-xs text-green-600 font-medium">Paid</p>
-            <p className="text-lg font-bold text-green-800">{money(stats.paid_fees)}</p>
-          </div>
-          <div className="bg-purple-50 rounded-xl p-4 text-center">
-            <p className="text-xs text-purple-600 font-medium">Receipts</p>
-            <p className="text-lg font-bold text-purple-800">{stats.total_receipts ?? 0}</p>
-          </div>
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+        <div className="bg-blue-50 rounded-xl p-4 text-center">
+          <p className="text-xs text-blue-600 font-medium">Total billed</p>
+          <p className="text-lg font-bold text-blue-800">{money(totalFees)}</p>
+        </div>
+        <div className="bg-orange-50 rounded-xl p-4 text-center">
+          <p className="text-xs text-orange-600 font-medium">Due</p>
+          <p className="text-lg font-bold text-orange-800">{money(due)}</p>
+        </div>
+        <div className="bg-green-50 rounded-xl p-4 text-center">
+          <p className="text-xs text-green-600 font-medium">Paid</p>
+          <p className="text-lg font-bold text-green-800">{money(paid)}</p>
+        </div>
+        <div className="bg-purple-50 rounded-xl p-4 text-center">
+          <p className="text-xs text-purple-600 font-medium">Receipts / billed</p>
+          <p className="text-lg font-bold text-purple-800">{receipts.length} / {rows.length}</p>
+        </div>
+      </div>
+
+      {unbilled.length > 0 && (
+        <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 mb-6 text-sm text-amber-900">
+          <b>{unbilled.length} receipt(s) have no storage fee yet.</b> Estimated about {money(estimate)} if billed today.
+          Tap <b>Recalculate Fees</b>. If this number does not go down afterwards, the fee calculation needs fixing on the server.
         </div>
       )}
+
+      <div className="flex gap-2 mb-3 flex-wrap">
+        <select value={statusFilter} onChange={(e) => setStatusFilter(e.target.value)} className="px-3 py-2 border rounded-lg text-sm">
+          <option value="all">All statuses</option>
+          <option value="due">Due</option>
+          <option value="paid">Paid</option>
+        </select>
+        <select value={whFilter} onChange={(e) => setWhFilter(e.target.value)} className="px-3 py-2 border rounded-lg text-sm">
+          <option value="all">All warehouses</option>
+          {warehouseNames.map((w) => (
+            <option key={w} value={w}>{w}</option>
+          ))}
+        </select>
+      </div>
 
       <div className="bg-white rounded-xl shadow overflow-x-auto">
         <table className="w-full text-left text-sm">
           <thead className="bg-gray-50">
             <tr>
-              <th className="px-4 py-3 font-semibold text-gray-600">Date</th>
-              <th className="px-4 py-3 font-semibold text-gray-600">Farmer</th>
-              <th className="px-4 py-3 font-semibold text-gray-600">Receipt</th>
-              <th className="px-4 py-3 font-semibold text-gray-600">Weight</th>
-              <th className="px-4 py-3 font-semibold text-gray-600">Rate</th>
-              <th className="px-4 py-3 font-semibold text-gray-600">Months</th>
-              <th className="px-4 py-3 font-semibold text-gray-600">Total Fee</th>
-              <th className="px-4 py-3 font-semibold text-gray-600">Status</th>
-              <th className="px-4 py-3 font-semibold text-gray-600">Action</th>
+              {["Date", "Farmer", "Receipt", "Warehouse", "Weight", "Rate", "Months", "Total Fee", "Status", "Action"].map((h) => (
+                <th key={h} className="px-4 py-3 font-semibold text-gray-600">{h}</th>
+              ))}
             </tr>
           </thead>
           <tbody>
-            {fees.map((fee) => (
-              <tr key={fee.id} className="border-t hover:bg-gray-50">
+            {shown.map((r) => (
+              <tr key={r.id} className="border-t hover:bg-gray-50">
+                <td className="px-4 py-3">{fmtDate(r.date)}</td>
+                <td className="px-4 py-3 font-medium">{r.farmer}</td>
+                <td className="px-4 py-3 font-mono text-xs">{r.receiptNo}</td>
+                <td className="px-4 py-3">{r.warehouse}</td>
+                <td className="px-4 py-3">{kg(r.weight)}</td>
+                <td className="px-4 py-3">{money(r.rate)}/kg</td>
+                <td className="px-4 py-3">{r.months ?? "-"}</td>
+                <td className="px-4 py-3 font-bold text-orange-600">{money(r.total)}</td>
                 <td className="px-4 py-3">
-                  {fee.created_at ? new Date(fee.created_at).toLocaleDateString() : "-"}
-                </td>
-                <td className="px-4 py-3 font-medium">{getFarmerName(fee.farmer_id)}</td>
-                <td className="px-4 py-3 font-mono text-xs">{getReceiptNumber(fee.receipt_id)}</td>
-                <td className="px-4 py-3">{Number(fee.net_weight_kg || 0).toFixed(1)} kg</td>
-                <td className="px-4 py-3">{money(fee.fee_per_kg_per_month)}/kg</td>
-                <td className="px-4 py-3">{fee.months_stored ?? "-"}</td>
-                <td className="px-4 py-3 font-bold text-orange-600">{money(fee.total_fee)}</td>
-                <td className="px-4 py-3">
-                  <span
-                    className={`px-2 py-1 rounded-full text-xs font-medium ${
-                      fee.status === "pending"
-                        ? "bg-orange-100 text-orange-700"
-                        : "bg-green-100 text-green-700"
-                    }`}
-                  >
-                    {fee.status === "pending" ? "Due" : "Paid"}
+                  <span className={`px-2 py-1 rounded-full text-xs font-medium ${r.paid ? "bg-green-100 text-green-700" : "bg-orange-100 text-orange-700"}`}>
+                    {r.paid ? "Paid" : "Due"}
                   </span>
                 </td>
                 <td className="px-4 py-3">
-                  {fee.status === "pending" && (
-                    <button
-                      onClick={() => markAsPaid(fee.receipt_id)}
-                      className="bg-green-600 text-white text-xs px-3 py-1 rounded-lg hover:bg-green-700 transition"
-                    >
+                  {!r.paid && (
+                    <button onClick={() => markAsPaid(r.receiptId)} className="bg-green-600 text-white text-xs px-3 py-1 rounded-lg">
                       Mark Paid
                     </button>
                   )}
@@ -193,13 +241,8 @@ export default function StorageFeesPage() {
             ))}
           </tbody>
         </table>
+        {shown.length === 0 && <p className="text-center p-10 text-gray-500">No storage fees match.</p>}
       </div>
-
-      {fees.length === 0 && (
-        <div className="text-center p-12 text-gray-500">
-          No storage fees yet. Create a receipt to generate fees!
-        </div>
-      )}
     </div>
   );
 }
