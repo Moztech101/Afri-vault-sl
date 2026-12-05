@@ -20,6 +20,7 @@ const navItems = [
   { href: "/admin/buyers", label: "Buyer Accounts", icon: "🏪", ownerOnly: true },
   { href: "/admin/buyer-purchases", label: "Purchases", icon: "🛒", ownerOnly: true },
   { href: "/admin/buyer-leads", label: "Buyer Leads", icon: "📬", ownerOnly: true },
+  { href: "/admin/marketplace", label: "Marketplace", icon: "🛍️", ownerOnly: true },
   { href: "/admin/price-analytics", label: "Price Analytics", icon: "📈", ownerOnly: true },
   { href: "/admin/prices", label: "Price Board", icon: "💎", ownerOnly: false },
   { href: "/admin/reports", label: "Reports", icon: "📑", ownerOnly: true },
