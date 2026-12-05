@@ -1,3 +1,4 @@
+import { LeadsModule } from './leads/leads.module';
 import { ReviewModule } from './review/review.module';
 import { AgentsModule } from './agents/agents.module';
 import { Module } from '@nestjs/common';
@@ -45,6 +46,7 @@ import { BuyerAccount } from './buyer-accounts/entities/buyer-account.entity';
     BuyerPurchasesModule,
     AgentsModule,
     ReviewModule,
+    LeadsModule, 
   ],
   controllers: [AppController],
   providers: [],
