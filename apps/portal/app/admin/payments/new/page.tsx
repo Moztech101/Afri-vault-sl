@@ -1,12 +1,13 @@
 "use client";
 
+import { nle } from "@/lib/currency";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://agrivault-api-486y.onrender.com";
 
 const n = (v: any) => Number(v) || 0;
-const money = (v: any) => `Le ${Math.round(n(v)).toLocaleString()}`;
+const money = (v: any) => nle(v);
 
 async function getList(url: string, headers: Record<string, string> = {}): Promise<any[]> {
   try {
@@ -163,7 +164,7 @@ export default function NewPayment() {
         )}
 
         <div>
-          <label className="block text-sm font-medium text-gray-700 mb-2">Amount Paid (Le)</label>
+          <label className="block text-sm font-medium text-gray-700 mb-2">Amount Paid (NLe)</label>
           <input
             type="number"
             inputMode="decimal"
