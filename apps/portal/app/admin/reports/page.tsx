@@ -41,47 +41,53 @@ export default function ReportsPage() {
     document.body.removeChild(link);
   };
 
+  const today = () => new Date().toISOString().split("T")[0];
+  const day = (v: any) => (v ? new Date(v).toLocaleDateString() : "");
+  const farmerNameOf = (id: any) => {
+    const f = farmers.find((x: any) => String(x.id) === String(id));
+    return f ? f.full_name : String(id || "");
+  };
+
   const exportFarmers = () => {
-    const headers = ["ID", "First Name", "Last Name", "Phone", "Location", "Farm Size (acres)", "Crops", "Date Registered"];
+    const headers = ["ID", "Full Name", "Phone", "National ID", "Location", "Farm Size", "Status", "Date Registered"];
     const rows = farmers.map(f => [
-      f.id, f.firstName, f.lastName, f.phoneNumber, f.location || "N/A",
-      f.farmSize || "N/A", f.cropsGrown || "N/A", new Date(f.createdAt).toLocaleDateString()
+      f.id, f.full_name, f.phone, f.id_number || "N/A", f.location || "N/A",
+      f.farm_size || "N/A", f.status || "", day(f.created_at)
     ]);
-    downloadCSV(`farmers_${new Date().toISOString().split('T')[0]}.csv`, headers, rows);
+    downloadCSV(`farmers_${today()}.csv`, headers, rows);
   };
 
   const exportReceipts = () => {
-    const headers = ["Receipt #", "Farmer ID", "Crop", "Variety", "Net Weight (kg)", "Price/kg", "Gross Value", "Advance", "Balance", "Date"];
+    const headers = ["Receipt #", "Farmer", "Crop", "Variety", "Grade", "Net Weight (kg)", "Price/kg (NLe)", "Total Value (NLe)", "Warehouse", "Date"];
     const rows = receipts.map(r => [
-      r.receiptNumber, r.farmerId, r.cropType, r.variety || "N/A",
-      r.netWeightKg, r.pricePerKg, r.grossValue, r.advanceAmount, r.balanceAmount,
-      new Date(r.createdAt).toLocaleDateString()
+      r.receipt_number, r.farmer_name || farmerNameOf(r.farmer_id), r.crop_type, r.variety || "N/A", r.quality_grade || "",
+      r.net_weight_kg, r.price_per_kg, r.total_value, r.warehouse_name || "", day(r.created_at)
     ]);
-    downloadCSV(`receipts_${new Date().toISOString().split('T')[0]}.csv`, headers, rows);
+    downloadCSV(`receipts_${today()}.csv`, headers, rows);
   };
 
   const exportPayments = () => {
-    const headers = ["ID", "Farmer ID", "Receipt ID", "Amount Paid", "Method", "Reference", "Date"];
+    const headers = ["ID", "Farmer", "Receipt #", "Amount (NLe)", "Method", "Status", "Date"];
     const rows = payments.map(p => [
-      p.id, p.farmerId, p.receiptId, p.amountPaid, p.paymentMethod || "Cash",
-      p.referenceNumber || "N/A", new Date(p.createdAt).toLocaleDateString()
+      p.id, p.farmer_name || farmerNameOf(p.farmer_id), p.receipt_number || "", p.amount, p.payment_method || "Cash",
+      p.status || "", day(p.created_at)
     ]);
-    downloadCSV(`payments_${new Date().toISOString().split('T')[0]}.csv`, headers, rows);
+    downloadCSV(`payments_${today()}.csv`, headers, rows);
   };
 
   const exportStorageFees = () => {
-    const headers = ["ID", "Receipt ID", "Farmer ID", "Weight (kg)", "Rate", "Months", "Total Fee", "Status", "Date"];
+    const headers = ["ID", "Receipt #", "Farmer", "Weight (kg)", "Rate (NLe/kg/month)", "Months", "Total Fee (NLe)", "Status", "Date"];
     const rows = storageFees.map(s => [
-      s.id, s.receipt_id, s.farmer_id, s.net_weight_kg, s.rate_per_kg_per_month,
-      s.months_stored, s.total_fee, s.status, new Date(s.created_at).toLocaleDateString()
+      s.id, s.receipt_number || "", s.farmer_name || farmerNameOf(s.farmer_id), s.net_weight_kg, s.fee_per_kg_per_month,
+      s.months_stored, s.total_fee, s.status, day(s.created_at)
     ]);
-    downloadCSV(`storage_fees_${new Date().toISOString().split('T')[0]}.csv`, headers, rows);
+    downloadCSV(`storage_fees_${today()}.csv`, headers, rows);
   };
 
   const exportMasterReport = () => {
-    const headers = ["Report Type", "Total Records", "Total Value (Le)", "Period"];
-    const totalReceiptsValue = receipts.reduce((sum, r) => sum + (Number(r.grossValue) || 0), 0);
-    const totalPayments = payments.reduce((sum, p) => sum + (Number(p.amountPaid) || 0), 0);
+    const headers = ["Report Type", "Total Records", "Total Value (NLe)", "Period"];
+    const totalReceiptsValue = receipts.reduce((sum, r) => sum + (Number(r.total_value) || 0), 0);
+    const totalPayments = payments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0);
     const totalFees = storageFees.reduce((sum, s) => sum + (Number(s.total_fee) || 0), 0);
     const totalPaidFees = storageFees.filter(s => s.status === 'paid').reduce((sum, s) => sum + (Number(s.total_fee) || 0), 0);
 
@@ -93,7 +99,7 @@ export default function ReportsPage() {
       ["Storage Fees Collected", storageFees.filter(s => s.status === 'paid').length, totalPaidFees, "All time"],
       ["Pending Storage Fees", storageFees.filter(s => s.status === 'pending').length, totalFees - totalPaidFees, "All time"],
     ];
-    downloadCSV(`master_report_${new Date().toISOString().split('T')[0]}.csv`, headers, rows);
+    downloadCSV(`master_report_${today()}.csv`, headers, rows);
   };
 
   if (loading) return <div className="flex justify-center p-12"><div className="animate-spin rounded-full h-12 w-12 border-b-2 border-green-600"></div></div>;
