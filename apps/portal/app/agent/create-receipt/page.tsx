@@ -230,7 +230,7 @@ export default function CreateReceipt() {
               <select value={form.warehouseId} onChange={(e) => setForm({ ...form, warehouseId: e.target.value })} className={input}>
                 <option value="">Warehouse (optional)</option>
                 {warehouses.map((w) => (
-                  <option key={w.id} value={w.id}>{w.warehouse_name}{w.location ? ` — ${w.location}` : ""}</option>
+                  <option key={w.id} value={w.id}>{w.warehouseName || w.warehouse_name}{w.location ? ` — ${w.location}` : ""}</option>
                 ))}
               </select>
 
