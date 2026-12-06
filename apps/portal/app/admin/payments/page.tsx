@@ -1,5 +1,6 @@
 "use client";
 
+import { nle } from "@/lib/currency";
 import { useEffect, useMemo, useState } from "react";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://agrivault-api-486y.onrender.com";
@@ -23,7 +24,7 @@ async function getList(url: string): Promise<any[]> {
   }
 }
 
-const money = (v: any) => `Le ${Math.round(Number(v) || 0).toLocaleString()}`;
+const money = (v: any) => nle(v);
 const fmtDate = (d: any) => {
   const t = new Date(d);
   return isNaN(t.getTime()) ? "-" : t.toLocaleDateString();
