@@ -1,5 +1,6 @@
 "use client";
 
+import { nle } from "@/lib/currency";
 import { useEffect, useState } from "react";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://agrivault-api-486y.onrender.com";
@@ -104,19 +105,19 @@ export default function FinancingPage() {
         <div className="grid grid-cols-4 gap-4 mb-6">
           <div className="bg-blue-50 rounded-xl p-4 text-center">
             <p className="text-xs text-blue-600 font-medium">Total Invested</p>
-            <p className="text-lg font-bold text-blue-800">Le {Number(stats.total_invested || 0).toLocaleString()}</p>
+            <p className="text-lg font-bold text-blue-800">{nle(Number(stats.total_invested || 0))}</p>
           </div>
           <div className="bg-purple-50 rounded-xl p-4 text-center">
             <p className="text-xs text-purple-600 font-medium">Expected Return</p>
-            <p className="text-lg font-bold text-purple-800">Le {Number(stats.total_expected || 0).toLocaleString()}</p>
+            <p className="text-lg font-bold text-purple-800">{nle(Number(stats.total_expected || 0))}</p>
           </div>
           <div className="bg-green-50 rounded-xl p-4 text-center">
             <p className="text-xs text-green-600 font-medium">Repaid</p>
-            <p className="text-lg font-bold text-green-800">Le {Number(stats.total_repaid || 0).toLocaleString()}</p>
+            <p className="text-lg font-bold text-green-800">{nle(Number(stats.total_repaid || 0))}</p>
           </div>
           <div className="bg-orange-50 rounded-xl p-4 text-center">
             <p className="text-xs text-orange-600 font-medium">Outstanding</p>
-            <p className="text-lg font-bold text-orange-800">Le {Number(stats.total_outstanding || 0).toLocaleString()}</p>
+            <p className="text-lg font-bold text-orange-800">{nle(Number(stats.total_outstanding || 0))}</p>
           </div>
         </div>
       )}
@@ -163,7 +164,7 @@ export default function FinancingPage() {
               </select>
             </div>
             <div>
-              <label className="block text-sm font-medium mb-1">Cost Price (Le)</label>
+              <label className="block text-sm font-medium mb-1">Cost Price (NLe)</label>
               <input required type="number" value={formData.costPrice} onChange={e => setFormData({...formData, costPrice: e.target.value})}
                 className="w-full px-3 py-2 border rounded-lg" placeholder="1500000" />
             </div>
@@ -204,9 +205,9 @@ export default function FinancingPage() {
               <tr key={loan.id} className="border-t hover:bg-gray-50">
                 <td className="px-4 py-3 font-medium">{loan.farmer_name || loan.farmer_id?.slice(0,8)}</td>
                 <td className="px-4 py-3">{loan.input_name} ({loan.quantity} {loan.unit})</td>
-                <td className="px-4 py-3">Le {Number(loan.cost_price).toLocaleString()}</td>
-                <td className="px-4 py-3 font-semibold">Le {Number(loan.total_repayment).toLocaleString()}</td>
-                <td className="px-4 py-3 text-orange-600 font-bold">Le {Number(loan.balance_remaining).toLocaleString()}</td>
+                <td className="px-4 py-3">{nle(Number(loan.cost_price))}</td>
+                <td className="px-4 py-3 font-semibold">{nle(Number(loan.total_repayment))}</td>
+                <td className="px-4 py-3 text-orange-600 font-bold">{nle(Number(loan.balance_remaining))}</td>
                 <td className="px-4 py-3">
                   <span className={`px-2 py-1 rounded-full text-xs ${loan.status === 'active' ? 'bg-orange-100 text-orange-700' : loan.status === 'repaid' ? 'bg-green-100 text-green-700' : 'bg-red-100 text-red-700'}`}>
                     {loan.status}
