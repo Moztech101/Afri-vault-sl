@@ -390,6 +390,7 @@ export class MarketplaceService {
   async adminUpdateItem(adminId: string | undefined, id: string, body: any) {
     await this.requireAdmin(adminId);
     const listed = !!body?.listed;
+    const cropType = String(body?.cropType ?? '').trim().slice(0, 60);
     const sellUnit = String(body?.sellUnit || 'bag');
     if (!['bag', 'batta'].includes(sellUnit)) throw new BadRequestException('Sell by bag or batta');
 
@@ -405,8 +406,12 @@ export class MarketplaceService {
     const grade = String(body?.grade ?? '').trim().slice(0, 40) || null;
     const description = String(body?.description ?? '').trim().slice(0, 500) || null;
 
-    const lots = await this.ds.query(`SELECT net_weight_kg FROM company_stock WHERE id::text = $1 AND status = 'in_stock'`, [id]);
+    const lots = await this.ds.query(
+      `SELECT net_weight_kg, crop_type FROM company_stock WHERE id::text = $1 AND status = 'in_stock'`,
+      [id],
+    );
     if (!lots.length) throw new NotFoundException('Stock item not found');
+    if (listed && !cropType && !lots[0].crop_type) throw new BadRequestException('Choose the crop first');
     if (listed && Number(lots[0].net_weight_kg) < size) {
       throw new BadRequestException('This lot is smaller than one bag. Check the bag size.');
     }
@@ -414,9 +419,10 @@ export class MarketplaceService {
     await this.ds.query(
       `UPDATE company_stock
        SET listed = $1, sell_unit = $2, unit_size = $3, list_price_per_unit = $4, min_order_units = $5,
-           list_price_per_kg = $6, grade = $7, description = $8
+           list_price_per_kg = $6, grade = $7, description = $8,
+           crop_type = COALESCE(NULLIF($10, ''), crop_type)
        WHERE id::text = $9 AND status = 'in_stock'`,
-      [listed, sellUnit, size, price, minUnits, price !== null ? price / size : null, grade, description, id],
+      [listed, sellUnit, size, price, minUnits, price !== null ? price / size : null, grade, description, id, cropType],
     );
     return { ok: true };
   }
@@ -442,25 +448,27 @@ export class MarketplaceService {
         await m.query(
           `UPDATE buyer_purchases SET status = 'completed', paid_at = NOW()
            WHERE id::text = $1 AND status = 'pending'
-           RETURNING stock_id, price_per_kg, crop_type, variety, unit_label`,
+           RETURNING stock_id, price_per_kg, buyer_account_id`,
           [id],
         ),
       );
       if (!upd.length) throw new NotFoundException('Order not found or already handled');
       const o = upd[0];
 
+      // Marking it sold also records the price on the Price Board (database trigger)
       await m.query(
         `UPDATE company_stock SET status = 'sold', selling_price_per_kg = $1, sale_date = NOW() WHERE id::text = $2`,
         [o.price_per_kg, String(o.stock_id)],
       );
 
-      // A real sale becomes a real price point (per kg, bagged goods only)
-      if (o.unit_label !== 'batta' && o.crop_type) {
-        await m.query(
-          `INSERT INTO price_history (id, crop_type, variety, price_per_kg, price_type, source, recorded_at)
-           VALUES (gen_random_uuid(), $1, $2, $3, 'wholesale', 'marketplace sale', NOW())`,
-          [o.crop_type, o.variety, o.price_per_kg],
-        );
+      // Link the sold lot to the buyer, the same way Trading does
+      await m.query('SAVEPOINT link_buyer');
+      try {
+        await m.query(`UPDATE company_stock SET buyer_id = $1 WHERE id::text = $2`, [
+          o.buyer_account_id, String(o.stock_id),
+        ]);
+      } catch {
+        await m.query('ROLLBACK TO SAVEPOINT link_buyer');
       }
       return { ok: true };
     });
