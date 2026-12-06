@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { nle } from "@/lib/currency";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://agrivault-api-486y.onrender.com";
 
@@ -55,6 +56,7 @@ export default function HomePage() {
           {/* Desktop Nav */}
           <div className="hidden md:flex gap-6 text-sm items-center">
             <Link href="/marketplace" className="hover:text-green-200">Marketplace</Link>
+            <Link href="/market-prices" className="hover:text-green-200">Prices</Link>
             <Link href="/farmer/login" className="hover:text-green-200">Farmers</Link>
             <Link href="/buyer/login" className="hover:text-green-200">Buyers</Link>
             <Link href="/agent/login" className="hover:text-green-200">Field Agents</Link>
@@ -71,6 +73,7 @@ export default function HomePage() {
         {menuOpen && (
           <div className="md:hidden bg-green-800 px-4 pb-4 space-y-2 text-sm">
             <Link href="/marketplace" onClick={() => setMenuOpen(false)} className="block py-2 hover:text-green-200">🏪 Marketplace</Link>
+            <Link href="/market-prices" onClick={() => setMenuOpen(false)} className="block py-2 hover:text-green-200">📊 Market Prices</Link>
             <Link href="/farmer/login" onClick={() => setMenuOpen(false)} className="block py-2 hover:text-green-200">👨‍🌾 Farmer Login</Link>
             <Link href="/buyer/login" onClick={() => setMenuOpen(false)} className="block py-2 hover:text-green-200">🏪 Buyer Login</Link>
             <Link href="/agent/login" onClick={() => setMenuOpen(false)} className="block py-2 hover:text-green-200">📱 Field Agent</Link>
@@ -124,11 +127,11 @@ export default function HomePage() {
               <p className="text-xs md:text-sm text-gray-500">Warehouse Receipts</p>
             </div>
             <div className="bg-white rounded-xl p-4 text-center shadow-sm">
-              <p className="text-xl md:text-2xl font-bold text-orange-700">Le {(stats?.inventory?.value / 1000000 || 0).toFixed(1)}M</p>
+              <p className="text-xl md:text-2xl font-bold text-orange-700">{nle(stats?.inventory?.value || 0)}</p>
               <p className="text-xs md:text-sm text-gray-500">Inventory Value</p>
             </div>
             <div className="bg-white rounded-xl p-4 text-center shadow-sm">
-              <p className="text-xl md:text-2xl font-bold text-purple-700">Le {(stats?.totalRevenue / 1000000 || 0).toFixed(1)}M</p>
+              <p className="text-xl md:text-2xl font-bold text-purple-700">{nle(stats?.totalRevenue || 0)}</p>
               <p className="text-xs md:text-sm text-gray-500">Revenue Generated</p>
             </div>
           </div>
