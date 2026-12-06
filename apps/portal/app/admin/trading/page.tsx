@@ -341,7 +341,7 @@ export default function TradingPage() {
                 </select>
               </div>
               <div>
-                <label className="block text-sm font-medium text-gray-700 mb-1">Selling Price per kg (Le)</label>
+                <label className="block text-sm font-medium text-gray-700 mb-1">Selling Price per kg (NLe)</label>
                 <input type="number" value={sellPrice} onChange={(e) => setSellPrice(e.target.value)} className="w-full px-3 py-2 border border-gray-200 rounded-lg" />
                 <p className="text-xs text-gray-500 mt-1">Suggested: {money(n(sellModal.purchase_price_per_kg) * 1.2)} (20% margin)</p>
               </div>
