@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import Link from "next/link";
+import { nle } from "@/lib/currency";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://agrivault-api-486y.onrender.com";
 
@@ -11,7 +13,7 @@ const pick = (o: any, ...keys: string[]) => {
   return undefined;
 };
 const n = (v: any) => Number(v) || 0;
-const money = (v: any) => `Le ${Math.round(n(v)).toLocaleString()}`;
+const money = (v: any) => nle(v);
 const kgFmt = (v: any) => `${n(v).toLocaleString(undefined, { maximumFractionDigits: 1 })} kg`;
 
 async function getJson(url: string): Promise<{ ok: boolean; data: any }> {
@@ -35,14 +37,20 @@ export default function TradingPage() {
   const [sellPrice, setSellPrice] = useState("");
   const [selectedBuyer, setSelectedBuyer] = useState("");
   const [selling, setSelling] = useState(false);
+  const [waiting, setWaiting] = useState<any[]>([]);
+  const [buyModal, setBuyModal] = useState<any>(null);
+  const [buyPrice, setBuyPrice] = useState("");
+  const [buying, setBuying] = useState(false);
 
   const fetchData = async () => {
-    const [s, b, st, p] = await Promise.all([
+    const [s, b, st, p, w] = await Promise.all([
       getJson(`${API_URL}/company-stock`),
       getJson(`${API_URL}/buyers/active`),
       getJson(`${API_URL}/company-stock/stats`),
       getJson(`${API_URL}/company-stock/profit-by-crop`),
+      getJson(`${API_URL}/intake-receipts/unstocked`),
     ]);
+    setWaiting(w.ok && Array.isArray(w.data) ? w.data : []);
     setStockFailed(!s.ok || !Array.isArray(s.data));
     setStock(s.ok && Array.isArray(s.data) ? s.data : []);
     setBuyers(b.ok && Array.isArray(b.data) ? b.data : []);
@@ -70,7 +78,7 @@ export default function TradingPage() {
 
   const openSellModal = (item: any) => {
     setSellModal(item);
-    setSellPrice(String(Math.ceil(n(item.purchase_price_per_kg) * 1.2)));
+    setSellPrice((n(item.purchase_price_per_kg) * 1.2).toFixed(2));
     setSelectedBuyer(buyers.length > 0 ? buyers[0].id : "");
   };
 
@@ -97,6 +105,33 @@ export default function TradingPage() {
     setSelling(false);
   };
 
+  const openBuyModal = (r: any) => {
+    setBuyModal(r);
+    setBuyPrice(String(n(r.price_per_kg) || ""));
+  };
+
+  const handleBuy = async () => {
+    if (!buyModal || !(n(buyPrice) > 0)) return alert("Enter the price per kg you are paying the farmer.");
+    setBuying(true);
+    try {
+      const res = await fetch(`${API_URL}/company-stock/purchase`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ receiptId: buyModal.id, purchasePricePerKg: Number(buyPrice) }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        setBuyModal(null);
+        await fetchData();
+      } else {
+        alert(data.message || "Could not buy this receipt.");
+      }
+    } catch {
+      alert("Network error");
+    }
+    setBuying(false);
+  };
+
   if (loading)
     return (
       <div className="flex justify-center p-12">
@@ -111,7 +146,7 @@ export default function TradingPage() {
       <div className="flex justify-between items-start gap-3 flex-wrap mb-2">
         <div>
           <h1 className="text-2xl font-bold text-gray-800">💹 AgriVault Trading</h1>
-          <p className="text-gray-500">Buy from farmers → Store → Sell to buyers → Profit</p>
+          <p className="text-gray-500">Receipt → Buy into stock → List on the marketplace or sell → Profit</p>
         </div>
         <button onClick={fetchData} className="text-sm bg-gray-100 px-3 py-2 rounded-lg">🔄 Refresh</button>
       </div>
@@ -141,6 +176,69 @@ export default function TradingPage() {
           <p className="text-lg font-bold text-orange-800">{inventoryValue === null ? "-" : money(inventoryValue)}</p>
         </div>
       </div>
+
+      <div className="bg-white rounded-xl shadow mb-6 overflow-hidden">
+        <div className="p-4 border-b flex justify-between items-center gap-2 flex-wrap">
+          <div>
+            <h3 className="font-bold text-gray-800">🧾 Farmer receipts waiting to be bought</h3>
+            <p className="text-xs text-gray-500">Receipts from the admin or the Agent app appear here. Buying one adds it to company stock.</p>
+          </div>
+          <span className="bg-orange-100 text-orange-700 text-xs px-2 py-1 rounded-full">{waiting.length} waiting</span>
+        </div>
+        {waiting.length === 0 ? (
+          <p className="p-6 text-center text-sm text-gray-500">
+            Nothing waiting. <Link href="/admin/receipts/new" className="text-green-700 underline">Create a receipt</Link>
+          </p>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="bg-gray-50">
+                <tr>
+                  {["Receipt", "Farmer", "Crop", "Weight", "Farmer price", "Value", "Warehouse", "Action"].map((h) => (
+                    <th key={h} className="px-4 py-3 font-semibold">{h}</th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {waiting.map((r) => (
+                  <tr key={r.id} className="border-t hover:bg-gray-50">
+                    <td className="px-4 py-3 font-mono text-xs">{r.receipt_number}</td>
+                    <td className="px-4 py-3">{r.farmer_name || "-"}</td>
+                    <td className="px-4 py-3">{r.crop_type} {r.variety || ""}</td>
+                    <td className="px-4 py-3">{kgFmt(r.net_weight_kg)}</td>
+                    <td className="px-4 py-3">{r.price_per_kg ? `${money(r.price_per_kg)}/kg` : "-"}</td>
+                    <td className="px-4 py-3">{r.total_value ? money(r.total_value) : "-"}</td>
+                    <td className="px-4 py-3">{r.warehouse_name || "-"}</td>
+                    <td className="px-4 py-3">
+                      <button onClick={() => openBuyModal(r)} className="bg-blue-600 text-white text-xs px-3 py-1 rounded-lg">Buy into stock</button>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {buyModal && (
+        <div className="fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50" onClick={() => !buying && setBuyModal(null)}>
+          <div className="bg-white rounded-2xl p-6 w-full max-w-md" onClick={(e) => e.stopPropagation()}>
+            <h3 className="text-lg font-bold text-gray-800">Buy into company stock</h3>
+            <p className="text-sm text-gray-500 mb-4">
+              {buyModal.farmer_name || "Farmer"} · {buyModal.crop_type} · {kgFmt(buyModal.net_weight_kg)}
+            </p>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Price you pay the farmer (NLe per kg)</label>
+            <input type="number" min="0" step="any" value={buyPrice} onChange={(e) => setBuyPrice(e.target.value)} className="w-full px-3 py-2 border rounded-lg" />
+            <p className="text-xs text-gray-500 mt-2">Total cost: {money(n(buyPrice) * n(buyModal.net_weight_kg))}</p>
+            <div className="flex gap-3 mt-5">
+              <button onClick={handleBuy} disabled={buying} className="flex-1 bg-blue-600 text-white py-2 rounded-lg font-semibold disabled:opacity-50">
+                {buying ? "Buying..." : "Confirm purchase"}
+              </button>
+              <button onClick={() => setBuyModal(null)} className="flex-1 bg-gray-200 text-gray-700 py-2 rounded-lg">Cancel</button>
+            </div>
+          </div>
+        </div>
+      )}
 
       {profitByCrop.length > 0 && (
         <div className="bg-white rounded-xl shadow p-4 mb-6">
@@ -245,7 +343,7 @@ export default function TradingPage() {
               <div>
                 <label className="block text-sm font-medium text-gray-700 mb-1">Selling Price per kg (Le)</label>
                 <input type="number" value={sellPrice} onChange={(e) => setSellPrice(e.target.value)} className="w-full px-3 py-2 border border-gray-200 rounded-lg" />
-                <p className="text-xs text-gray-500 mt-1">Suggested: {money(Math.ceil(n(sellModal.purchase_price_per_kg) * 1.2))} (20% margin)</p>
+                <p className="text-xs text-gray-500 mt-1">Suggested: {money(n(sellModal.purchase_price_per_kg) * 1.2)} (20% margin)</p>
               </div>
               <div className="bg-gray-50 rounded-lg p-3">
                 <p className="text-sm text-gray-600">
