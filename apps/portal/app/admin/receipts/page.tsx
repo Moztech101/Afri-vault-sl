@@ -1,5 +1,6 @@
 "use client";
 
+import { nle } from "@/lib/currency";
 import { Fragment, useEffect, useMemo, useState } from "react";
 import ReceiptQR from "@/app/_components/ReceiptQR";
 
@@ -78,7 +79,7 @@ export default function AdminReceipts() {
     <div>
       <h1 className="text-2xl font-bold text-gray-800">Intake Receipts</h1>
       <p className="text-sm text-gray-500 mb-4">
-        {shown.length} receipts · {fmtNum(totalKg)} kg · Le {fmtNum(totalValue)}
+        {shown.length} receipts · {fmtNum(totalKg)} kg · {nle(totalValue)}
       </p>
 
       {error && <div className="bg-red-50 text-red-700 px-4 py-3 rounded-lg mb-4 text-sm">{error}</div>}
@@ -98,7 +99,7 @@ export default function AdminReceipts() {
               <th className="px-4 py-3 font-semibold text-gray-600">Farmer</th>
               <th className="px-4 py-3 font-semibold text-gray-600">Crop</th>
               <th className="px-4 py-3 font-semibold text-gray-600">Weight (kg)</th>
-              <th className="px-4 py-3 font-semibold text-gray-600">Value (Le)</th>
+              <th className="px-4 py-3 font-semibold text-gray-600">Value (NLe)</th>
               <th className="px-4 py-3 font-semibold text-gray-600">Grade</th>
               <th className="px-4 py-3 font-semibold text-gray-600">Warehouse</th>
               <th className="px-4 py-3 font-semibold text-gray-600">Agent</th>
@@ -132,7 +133,7 @@ export default function AdminReceipts() {
                   <tr className="bg-gray-50">
                     <td colSpan={10} className="px-4 py-4">
                       <div className="text-sm text-gray-700 mb-3 space-y-1">
-                        <p>Moisture: {r.moisture_level ? `${r.moisture_level}%` : "-"} · Price per kg: Le {fmtNum(r.price_per_kg)}</p>
+                        <p>Moisture: {r.moisture_level ? `${r.moisture_level}%` : "-"} · Price per kg: {nle(r.price_per_kg)}</p>
                         {r.notes && <p>Notes: {r.notes}</p>}
                       </div>
                       {r.verify_code && (
