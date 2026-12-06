@@ -1,5 +1,6 @@
 "use client";
 
+import { nle } from "@/lib/currency";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -192,7 +193,7 @@ export default function FarmerReceipts() {
                     <p className="text-xs text-gray-500 mt-0.5">{fmtNum(r.net_weight_kg)} kg · {fmtDate(r.created_at)}</p>
                   </div>
                   <div className="text-right">
-                    <p className="font-bold text-green-700 text-sm">Le {fmtNum(r.total_value)}</p>
+                    <p className="font-bold text-green-700 text-sm">{nle(r.total_value)}</p>
                     <p className="text-[11px] text-green-600">{openId === r.id ? "Hide ▲" : "View ▼"}</p>
                   </div>
                 </div>
@@ -202,7 +203,7 @@ export default function FarmerReceipts() {
                 <div className="border-t p-4 bg-gray-50 space-y-4">
                   <div className="text-sm space-y-1.5">
                     <p className="font-mono text-xs text-gray-500">{r.receipt_number}</p>
-                    <p><span className="text-gray-500">Price per kg:</span> Le {fmtNum(r.price_per_kg)}</p>
+                    <p><span className="text-gray-500">Price per kg:</span> {nle(r.price_per_kg)}</p>
                     <p><span className="text-gray-500">Grade:</span> {r.quality_grade ?? "-"}</p>
                     <p><span className="text-gray-500">Moisture:</span> {r.moisture_level ? `${r.moisture_level}%` : "-"}</p>
                     <p><span className="text-gray-500">Warehouse:</span> {r.warehouse_name ?? "-"}</p>
