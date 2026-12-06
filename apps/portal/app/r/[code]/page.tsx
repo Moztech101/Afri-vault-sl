@@ -159,8 +159,8 @@ export default function VerifyReceipt() {
                   <Row label="Farmer phone" value={data.farmer_phone} />
                   <Row label="Crop" value={`${data.crop_type ?? "-"}${data.variety ? ` (${data.variety})` : ""}`} />
                   <Row label="Net weight" value={`${fmtNum(data.net_weight_kg)} kg`} />
-                  <Row label="Price per kg" value={`Le ${fmtNum(data.price_per_kg)}`} />
-                  <Row label="Total value" value={`Le ${fmtNum(data.total_value)}`} />
+                  <Row label="Price per kg" value={nle(data.price_per_kg)} />
+                  <Row label="Total value" value={nle(data.total_value)} />
                   <Row label="Quality grade" value={data.quality_grade} />
                   <Row label="Moisture" value={data.moisture_level ? `${data.moisture_level}%` : "-"} />
                   <Row label="Warehouse" value={data.warehouse_name} />
@@ -171,9 +171,9 @@ export default function VerifyReceipt() {
                   <Row label="Buyer" value={data.company_name || data.contact_person} />
                   <Row label="Crop" value={`${data.crop_type ?? "-"}${data.variety ? ` (${data.variety})` : ""}`} />
                   <Row label="Quantity" value={`${fmtNum(data.quantity_kg)} kg`} />
-                  <Row label="Price per kg" value={`Le ${fmtNum(data.price_per_kg)}`} />
-                  <Row label="Subtotal" value={`Le ${fmtNum(data.subtotal)}`} />
-                  <Row label="Total paid" value={`Le ${fmtNum(data.total_paid)}`} />
+                  <Row label="Price per kg" value={nle(data.price_per_kg)} />
+                  <Row label="Subtotal" value={nle(data.subtotal)} />
+                  <Row label="Total paid" value={nle(data.total_paid)} />
                   <Row label="Payment status" value={data.status} />
                   {data.paid_at && <Row label="Paid on" value={fmtDate(data.paid_at)} />}
                   <Row label="Date" value={fmtDate(data.created_at)} />
