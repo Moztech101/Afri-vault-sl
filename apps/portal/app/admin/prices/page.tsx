@@ -1,5 +1,6 @@
 "use client";
 
+import { nle } from "@/lib/currency";
 import { useCallback, useEffect, useState } from "react";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://agrivault-api-486y.onrender.com";
@@ -10,7 +11,7 @@ const COMMON_CROPS = [
   "Pepper", "Sweet Potato", "Beans", "Millet", "Ginger",
 ];
 
-const money = (v: any) => `Le ${Math.round(Number(v) || 0).toLocaleString()}`;
+const money = (v: any) => nle(v);
 const when = (d: any) => {
   const t = new Date(d);
   return isNaN(t.getTime()) ? "-" : t.toLocaleString();
@@ -181,7 +182,7 @@ export default function PricesPage() {
             </select>
           </div>
           <div>
-            <label className="block text-xs text-gray-600 mb-1">Price per kg (Le) *</label>
+            <label className="block text-xs text-gray-600 mb-1">Price per kg (NLe) *</label>
             <input type="number" inputMode="decimal" min="0" step="any" value={pricePerKg} onChange={(e) => setPricePerKg(e.target.value)} className="w-full px-3 py-2 border rounded-lg" placeholder="e.g. 12000" />
           </div>
           <div>
