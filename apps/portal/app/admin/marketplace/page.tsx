@@ -30,8 +30,11 @@ async function api(path: string, method = "GET", body?: any) {
   return data;
 }
 
+const COMMON_CROPS = ["Rice", "Cassava", "Groundnut", "Maize", "Cocoa", "Coffee", "Pepper", "Palm oil", "Beans", "Ginger", "Sweet potato"];
+
 function ItemRow({ item, onSaved }: { item: any; onSaved: () => void }) {
-  const first = defaultPreset(item.crop_type);
+  const [crop, setCrop] = useState<string>(item.crop_type || "");
+  const first = defaultPreset(crop);
   const [sellUnit, setSellUnit] = useState<string>(item.sell_unit && item.unit_size ? item.sell_unit : first.unit);
   const [size, setSize] = useState<string>(String(n(item.unit_size) || first.size));
   const [price, setPrice] = useState<string>(item.list_price_per_unit ? String(n(item.list_price_per_unit)) : "");
@@ -44,19 +47,30 @@ function ItemRow({ item, onSaved }: { item: any; onSaved: () => void }) {
 
   const sz = n(size);
   const available = sz > 0 ? Math.floor(n(item.net_weight_kg) / sz) : 0;
-  const label = unitLabel(item.crop_type, sellUnit, sz);
+  const label = unitLabel(crop, sellUnit, sz);
   const perBase = sz > 0 && n(price) > 0 ? n(price) / sz : 0;
   const costPerBase = n(item.purchase_price_per_kg) || (n(item.net_weight_kg) > 0 ? n(item.total_purchase_cost) / n(item.net_weight_kg) : 0);
   const ratio = costPerBase > 0 && perBase > 0 ? perBase / costPerBase : 0;
   const currencyMismatch = ratio > 0 && (ratio < 0.2 || ratio > 20);
   const margin = ratio > 0 && !currencyMismatch ? (ratio - 1) * 100 : null;
-  const grades = gradesFor(item.crop_type);
+  const grades = gradesFor(crop);
+
+  const pickCrop = (value: string) => {
+    setCrop(value);
+    const p = defaultPreset(value);
+    // Suggest the usual bag size when the crop changes (you can still edit it)
+    if (!item.unit_size) {
+      setSellUnit(p.unit);
+      setSize(String(p.size));
+    }
+  };
 
   const save = async () => {
     setSaving(true);
     setMsg(null);
     try {
       await api(`admin/items/${item.id}`, "POST", {
+        cropType: crop,
         listed,
         sellUnit,
         unitSize: sz,
@@ -77,7 +91,7 @@ function ItemRow({ item, onSaved }: { item: any; onSaved: () => void }) {
     <div className="bg-white rounded-xl shadow p-4">
       <div className="flex justify-between items-start gap-2 flex-wrap">
         <div>
-          <p className="font-bold text-gray-800">{item.crop_type || "Crop not recorded"} {item.variety || ""}</p>
+          <p className="font-bold text-gray-800">{crop || "Crop not recorded"} {item.variety || ""}</p>
           <p className="text-xs text-gray-500">
             {num(item.net_weight_kg)} {baseUnit(sellUnit)} in stock · {item.warehouse_name || "No warehouse"}
             {item.moisture_level ? ` · moisture ${item.moisture_level}%` : ""}
@@ -88,8 +102,24 @@ function ItemRow({ item, onSaved }: { item: any; onSaved: () => void }) {
         </span>
       </div>
 
+      <div className="mt-3">
+        <label className="block text-xs text-gray-600 mb-1">Crop {crop ? "" : "(required to list)"}</label>
+        <input
+          list="crop-names"
+          value={crop}
+          onChange={(e) => pickCrop(e.target.value)}
+          className="w-full px-3 py-2 border rounded-lg text-sm"
+          placeholder="Choose or type, e.g. Rice"
+        />
+        <datalist id="crop-names">
+          {COMMON_CROPS.map((c) => (
+            <option key={c} value={c} />
+          ))}
+        </datalist>
+      </div>
+
       <div className="flex gap-2 flex-wrap mt-3">
-        {presetsFor(item.crop_type).map((p) => (
+        {presetsFor(crop).map((p) => (
           <button
             key={p.label}
             type="button"
@@ -237,7 +267,7 @@ export default function AdminMarketplace() {
           {items.map((it) => (
             <ItemRow key={it.id} item={it} onSaved={load} />
           ))}
-          {items.length === 0 && <p className="text-center text-gray-500 p-10">No company stock yet. Buy produce from farmers in Trading first.</p>}
+          {items.length === 0 && <p className="text-center text-gray-500 p-10">No company stock yet. In Trading, buy produce from an intake receipt to put it in stock. Prices on the Price Board are only reference prices, they are not stock.</p>}
         </div>
       ) : (
         <div className="bg-white rounded-xl shadow overflow-x-auto">
@@ -293,4 +323,4 @@ export default function AdminMarketplace() {
       )}
     </div>
   );
-          }
+}
