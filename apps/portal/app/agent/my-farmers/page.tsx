@@ -1,5 +1,6 @@
 "use client";
 
+import { nle } from "@/lib/currency";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -201,7 +202,7 @@ export default function MyFarmers() {
                   <span className="text-[11px] bg-green-100 text-green-700 px-2 py-0.5 rounded-full whitespace-nowrap">On server ✓</span>
                 </div>
                 <p className="text-xs text-gray-600 mt-1">
-                  {r.crop_type} · {fmtNum(r.net_weight_kg)} kg · Le {fmtNum(r.total_value)}
+                  {r.crop_type} · {fmtNum(r.net_weight_kg)} kg · {nle(r.total_value)}
                 </p>
                 <p className="text-[11px] text-gray-400 mt-1 font-mono">{r.receipt_number}</p>
                 {r.verify_code && (
