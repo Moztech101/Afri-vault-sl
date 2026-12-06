@@ -1,6 +1,5 @@
 import { Controller, Get, Post, Body, Param, NotFoundException } from '@nestjs/common';
 import { IntakeReceiptsService } from './intake-receipts.service';
-import { CreateIntakeReceiptDto } from './dto/create-intake-receipt.dto';
 
 @Controller('intake-receipts')
 export class IntakeReceiptsController {
@@ -14,6 +13,12 @@ export class IntakeReceiptsController {
   @Get('stats')
   getStats() {
     return this.service.getStats();
+  }
+
+  // Receipts not yet bought into company stock (used by the Trading page)
+  @Get('unstocked')
+  findUnstocked() {
+    return this.service.findUnstocked();
   }
 
   @Get('farmer/:farmerId')
@@ -34,7 +39,7 @@ export class IntakeReceiptsController {
   }
 
   @Post()
-  create(@Body() dto: CreateIntakeReceiptDto) {
+  create(@Body() dto: any) {
     return this.service.create(dto);
   }
 }
