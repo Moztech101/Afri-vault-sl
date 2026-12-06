@@ -1,7 +1,8 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, BadRequestException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Repository } from 'typeorm';
 import { IntakeReceipt } from './entities/intake-receipt.entity';
+import { feeRate } from '../storage-fees/fee-rate';
 
 @Injectable()
 export class IntakeReceiptsService {
@@ -11,21 +12,35 @@ export class IntakeReceiptsService {
     return this.repo.query(`
       SELECT ir.*, f.full_name as farmer_name, f.phone as farmer_phone, w.warehouse_name as warehouse_name
       FROM intake_receipts ir
-      LEFT JOIN farmers f ON ir.farmer_id = f.id::text
-      LEFT JOIN warehouses w ON ir.warehouse_id = w.id::text
+      LEFT JOIN farmers f ON ir.farmer_id::text = f.id::text
+      LEFT JOIN warehouses w ON ir.warehouse_id::text = w.id::text
+      ORDER BY ir.created_at DESC
+    `);
+  }
+
+  // Receipts the company has not bought into stock yet (these are the ones Trading offers to buy)
+  async findUnstocked() {
+    return this.repo.query(`
+      SELECT ir.id, ir.receipt_number, ir.crop_type, ir.variety, ir.net_weight_kg, ir.price_per_kg,
+             ir.total_value, ir.warehouse_id, ir.created_at,
+             f.full_name AS farmer_name, f.phone AS farmer_phone, w.warehouse_name AS warehouse_name
+      FROM intake_receipts ir
+      LEFT JOIN farmers f ON ir.farmer_id::text = f.id::text
+      LEFT JOIN warehouses w ON ir.warehouse_id::text = w.id::text
+      WHERE NOT EXISTS (SELECT 1 FROM company_stock cs WHERE cs.receipt_id::text = ir.id::text)
       ORDER BY ir.created_at DESC
     `);
   }
 
   async findByFarmer(farmerId: string) {
     return this.repo.query(
-      `SELECT * FROM intake_receipts WHERE farmer_id = $1 ORDER BY created_at DESC`,
-      [farmerId]
+      `SELECT * FROM intake_receipts WHERE farmer_id::text = $1 ORDER BY created_at DESC`,
+      [farmerId],
     );
   }
 
   async findById(id: string) {
-    const result = await this.repo.query(`SELECT * FROM intake_receipts WHERE id = $1`, [id]);
+    const result = await this.repo.query(`SELECT * FROM intake_receipts WHERE id::text = $1`, [id]);
     return result[0] || null;
   }
 
@@ -37,28 +52,64 @@ export class IntakeReceiptsService {
     const result = await this.repo.query(
       `SELECT ir.*, f.full_name as farmer_name, f.phone as farmer_phone
        FROM intake_receipts ir
-       LEFT JOIN farmers f ON ir.farmer_id = f.id::text
+       LEFT JOIN farmers f ON ir.farmer_id::text = f.id::text
        WHERE ir.receipt_number = $1`,
-      [receiptNumber]
+      [receiptNumber],
     );
     return result[0] || null;
   }
 
-    async create(dto: any) {
+  // Every receipt gets its storage fee here, whoever created it (admin or agent)
+  private async ensureStorageFee(receipt: any) {
+    try {
+      const have = await this.repo.query(`SELECT id FROM storage_fees WHERE receipt_id::text = $1 LIMIT 1`, [String(receipt.id)]);
+      if (have.length) return;
+      const weight = Number(receipt.net_weight_kg) || 0;
+      const rate = feeRate();
+      const total = weight * rate;
+      await this.repo.query(
+        `INSERT INTO storage_fees
+           (receipt_id, farmer_id, net_weight_kg, fee_per_kg_per_month, months_stored, total_fee, amount_paid, balance_due, status)
+         VALUES ($1, $2, $3, $4, 1, $5, 0, $5, 'pending')`,
+        [String(receipt.id), receipt.farmer_id, weight, rate, total],
+      );
+    } catch (e) {
+      // The receipt is already saved. A failed fee can be created later with "Recalculate Fees".
+      console.error('Storage fee not created', e);
+    }
+  }
+
+  async create(dto: any) {
     const clientRef = dto.clientRef ? String(dto.clientRef).slice(0, 100) : null;
 
     // The same receipt sent twice (a retry after a weak connection): return the saved one
     if (clientRef) {
-      const existing = await this.repo.query(
-        `SELECT * FROM intake_receipts WHERE client_ref = $1 LIMIT 1`,
-        [clientRef],
-      );
-      if (existing.length) return existing[0];
+      const existing = await this.repo.query(`SELECT * FROM intake_receipts WHERE client_ref = $1 LIMIT 1`, [clientRef]);
+      if (existing.length) {
+        await this.ensureStorageFee(existing[0]);
+        return existing[0];
+      }
     }
 
+    // Accept the names used by the admin form and by the Agent app
+    const farmerId = dto.farmerId ?? dto.farmer_id;
+    const cropType = dto.cropType ?? dto.crop_type;
+    const gross = Number(dto.grossWeightKg);
+    const tare = Number(dto.tareWeightKg) || 0;
+    const weight = Number(dto.netWeightKg) || (gross > 0 ? gross - tare : 0);
+    const price = Number(dto.pricePerKg ?? dto.price_per_kg);
+    const grade = dto.qualityGrade ?? dto.grade ?? null;
+    const moisture = dto.moistureLevel ?? dto.moistureContent ?? null;
+    const notes = dto.notes ?? dto.qualityNotes ?? null;
+
+    if (!farmerId) throw new BadRequestException('Choose a farmer');
+    if (!cropType) throw new BadRequestException('Choose a crop');
+    if (!(weight > 0)) throw new BadRequestException('Enter the net weight in kg');
+
+    const farmer = await this.repo.query(`SELECT id FROM farmers WHERE id::text = $1 LIMIT 1`, [String(farmerId)]);
+    if (!farmer.length) throw new BadRequestException('That farmer is not registered on the server yet. Sync the agent app first.');
+
     const receiptNumber = 'AGR-' + Date.now() + '-' + Math.floor(Math.random() * 1000);
-    const weight = Number(dto.netWeightKg);
-    const price = Number(dto.pricePerKg);
     const totalValue = weight && price ? weight * price : null;
 
     try {
@@ -69,30 +120,28 @@ export class IntakeReceiptsService {
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING *`,
         [
           receiptNumber,
-          dto.farmerId,
-          dto.cropType,
+          String(farmerId),
+          cropType,
           dto.variety || null,
           weight || null,
           price || null,
           totalValue,
           dto.warehouseId || null,
           dto.cropImages ? JSON.stringify(dto.cropImages) : null,
-          dto.qualityGrade || null,
-          dto.moistureLevel ? String(dto.moistureLevel) : null,
-          dto.notes || null,
+          grade,
+          moisture ? String(moisture) : null,
+          notes,
           dto.createdBy || null,
           clientRef,
         ],
       );
+      await this.ensureStorageFee(result[0]);
       return result[0];
     } catch (e: any) {
       // Two identical requests arrived at once: the database refused the second, so return the first
       const code = e?.code || e?.driverError?.code;
       if (clientRef && code === '23505') {
-        const again = await this.repo.query(
-          `SELECT * FROM intake_receipts WHERE client_ref = $1 LIMIT 1`,
-          [clientRef],
-        );
+        const again = await this.repo.query(`SELECT * FROM intake_receipts WHERE client_ref = $1 LIMIT 1`, [clientRef]);
         if (again.length) return again[0];
       }
       throw e;
