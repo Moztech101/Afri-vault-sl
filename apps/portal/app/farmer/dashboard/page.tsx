@@ -1,5 +1,6 @@
 "use client";
 
+import { nle } from "@/lib/currency";
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
@@ -17,7 +18,7 @@ async function fetchList(url: string): Promise<any[]> {
   }
 }
 
-const money = (v: any) => `Le ${Number(v || 0).toLocaleString()}`;
+const money = (v: any) => nle(v);
 const dateText = (v: any) => (v ? new Date(v).toLocaleDateString() : "-");
 
 export default function FarmerDashboard() {
@@ -214,7 +215,7 @@ export default function FarmerDashboard() {
                   <div>
                     <p className="font-semibold text-gray-800 text-sm">{money(fee.total_fee)}</p>
                     <p className="text-xs text-gray-500">
-                      {Number(fee.net_weight_kg || 0).toFixed(1)} kg × Le {Number(fee.fee_per_kg_per_month || 0)}/kg ×{" "}
+                      {Number(fee.net_weight_kg || 0).toFixed(1)} kg × NLe {Number(fee.fee_per_kg_per_month || 0) >= 10 ? 0.1 : Number(fee.fee_per_kg_per_month || 0)}/kg ×{" "}
                       {fee.months_stored ?? 0} mo
                     </p>
                   </div>
