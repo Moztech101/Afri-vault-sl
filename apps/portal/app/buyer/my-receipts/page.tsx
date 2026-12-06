@@ -18,7 +18,7 @@ const fmtNum = (v: any) => (v == null || v === "" ? "-" : Number(v).toLocaleStri
 const fmtDate = (d: any) => (d ? new Date(d).toLocaleDateString() : "-");
 
 // Marketplace orders are priced in NLe. Older purchases keep the "Le" they were saved with.
-const money = (p: any, v: any) => (p.units ? nle(v) : `Le ${fmtNum(v)}`);
+const money = (p: any, v: any) => nle(v);
 
 function quantityText(p: any) {
   if (p.units && p.unit_size) {
