@@ -124,7 +124,7 @@ export default function AdminBuyers() {
               <th className="px-4 py-3 font-semibold text-gray-600">Type</th>
               <th className="px-4 py-3 font-semibold text-gray-600">Location</th>
               <th className="px-4 py-3 font-semibold text-gray-600">Purchases</th>
-              <th className="px-4 py-3 font-semibold text-gray-600">Spent (Le)</th>
+              <th className="px-4 py-3 font-semibold text-gray-600">Spent (NLe)</th>
               <th className="px-4 py-3 font-semibold text-gray-600">Status</th>
               <th className="px-4 py-3 font-semibold text-gray-600">Registered</th>
               <th className="px-4 py-3 font-semibold text-gray-600"></th>
@@ -174,7 +174,7 @@ export default function AdminBuyers() {
                               <th className="py-1 pr-3">Receipt</th>
                               <th className="py-1 pr-3">Crop</th>
                               <th className="py-1 pr-3">Qty (kg)</th>
-                              <th className="py-1 pr-3">Total paid (Le)</th>
+                              <th className="py-1 pr-3">Total paid (NLe)</th>
                               <th className="py-1 pr-3">Status</th>
                               <th className="py-1 pr-3">Date</th>
                               <th className="py-1"></th>
