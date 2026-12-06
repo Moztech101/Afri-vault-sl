@@ -22,7 +22,7 @@ export default function SmsLogs() {
 
   const getFarmerName = (farmerId: string) => {
     const f = farmers.find((farmer) => farmer.id === farmerId);
-    return f ? `${f.firstName} ${f.lastName}` : farmerId;
+    return f ? (f.full_name || `${f.firstName || ""} ${f.lastName || ""}`.trim() || farmerId) : farmerId;
   };
 
   const getStatusColor = (status: string) => {
