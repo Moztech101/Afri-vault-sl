@@ -138,7 +138,7 @@ export default function FarmerProfile() {
                 <th className="px-4 py-2 text-gray-600">Receipt</th>
                 <th className="px-4 py-2 text-gray-600">Crop</th>
                 <th className="px-4 py-2 text-gray-600">Weight (kg)</th>
-                <th className="px-4 py-2 text-gray-600">Value (Le)</th>
+                <th className="px-4 py-2 text-gray-600">Value (NLe)</th>
                 <th className="px-4 py-2 text-gray-600">Date</th>
               </tr>
             </thead>
