@@ -1,5 +1,6 @@
 "use client";
 
+import { nle } from "@/lib/currency";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://agrivault-api-486y.onrender.com";
@@ -18,7 +19,7 @@ async function getJson(url: string): Promise<any> {
 
 const toList = (v: any): any[] => (Array.isArray(v) ? v : []);
 const num = (v: any) => Number(v) || 0;
-const money = (v: any) => `Le ${Math.round(num(v)).toLocaleString()}`;
+const money = (v: any) => nle(v);
 const dayOf = (d: any) => String(d ?? "").slice(0, 10);
 const niceDate = (d: any) => {
   const t = new Date(d);
@@ -65,11 +66,11 @@ function LineChart({ points, stroke }: { points: Point[]; stroke: string }) {
       <path d={path} fill="none" stroke={stroke} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
       {points.map((p, i) => (
         <circle key={p.date} cx={x(i)} cy={y(p.value)} r={4} fill={stroke}>
-          <title>{`${p.date}: Le ${Math.round(p.value).toLocaleString()}`}</title>
+          <title>{`${p.date}: ${money(p.value)}`}</title>
         </circle>
       ))}
-      <text x={PAD} y={14} fontSize="11" fill="#6b7280">High Le {Math.round(max).toLocaleString()}</text>
-      <text x={PAD} y={H - PAD - 8} fontSize="11" fill="#6b7280">Low Le {Math.round(min).toLocaleString()}</text>
+      <text x={PAD} y={14} fontSize="11" fill="#6b7280">High {nle(Math.round(max))}</text>
+      <text x={PAD} y={H - PAD - 8} fontSize="11" fill="#6b7280">Low {nle(Math.round(min))}</text>
       <text x={PAD} y={H - 8} fontSize="11" fill="#6b7280">{points[0].date.slice(5)}</text>
       <text x={W - PAD} y={H - 8} fontSize="11" fill="#6b7280" textAnchor="end">{points[points.length - 1].date.slice(5)}</text>
     </svg>
@@ -204,7 +205,7 @@ export default function PriceAnalyticsPage() {
           <div className="bg-amber-50 rounded-lg px-4 py-2">
             <p className="text-xs text-amber-700">Wholesale − farmgate margin (latest)</p>
             <p className="font-bold text-amber-900">
-              {margin >= 0 ? "+" : "-"}Le {Math.abs(Math.round(margin)).toLocaleString()}
+              {margin >= 0 ? "+" : "-"}{nle(Math.abs(Math.round(margin)))}
               {marginPct !== null ? ` (${marginPct.toFixed(1)}%)` : ""}
             </p>
           </div>
