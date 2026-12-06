@@ -1,9 +1,10 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { nle } from "@/lib/currency";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://agrivault-api-486y.onrender.com";
-const RATE = 100; // Le per kg per month
+const RATE = 0.1; // NLe per kg per month (the server decides the real rate)
 
 const pick = (o: any, ...keys: string[]) => {
   for (const k of keys) {
@@ -32,7 +33,7 @@ function adminId(): string {
   }
 }
 
-const money = (v: any) => `Le ${Math.round(Number(v) || 0).toLocaleString()}`;
+const money = (v: any) => nle(v);
 const kg = (v: any) => `${(Number(v) || 0).toLocaleString(undefined, { maximumFractionDigits: 1 })} kg`;
 const fmtDate = (d: any) => {
   const t = new Date(d);
@@ -163,7 +164,7 @@ export default function StorageFeesPage() {
           {recalculating ? "Recalculating..." : "🔄 Recalculate Fees"}
         </button>
       </div>
-      <p className="text-gray-500 mb-6">Revenue from warehouse storage: Le {RATE} per kg per month.</p>
+      <p className="text-gray-500 mb-6">Revenue from warehouse storage. A fee is created automatically for every receipt (admin or Agent app).</p>
 
       <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
         <div className="bg-blue-50 rounded-xl p-4 text-center">
@@ -187,7 +188,7 @@ export default function StorageFeesPage() {
       {unbilled.length > 0 && (
         <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 mb-6 text-sm text-amber-900">
           <b>{unbilled.length} receipt(s) have no storage fee yet.</b> Estimated about {money(estimate)} if billed today.
-          Tap <b>Recalculate Fees</b>. If this number does not go down afterwards, the fee calculation needs fixing on the server.
+          Tap <b>Recalculate Fees</b> to create them.
         </div>
       )}
 
@@ -222,7 +223,7 @@ export default function StorageFeesPage() {
                 <td className="px-4 py-3 font-mono text-xs">{r.receiptNo}</td>
                 <td className="px-4 py-3">{r.warehouse}</td>
                 <td className="px-4 py-3">{kg(r.weight)}</td>
-                <td className="px-4 py-3">{money(r.rate)}/kg</td>
+                <td className="px-4 py-3">{money(r.rate)}/kg/month</td>
                 <td className="px-4 py-3">{r.months ?? "-"}</td>
                 <td className="px-4 py-3 font-bold text-orange-600">{money(r.total)}</td>
                 <td className="px-4 py-3">
