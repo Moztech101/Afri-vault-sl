@@ -3,29 +3,63 @@
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import ReceiptQR from "@/app/_components/ReceiptQR";
+import { nle } from "@/lib/currency";
+import { plural } from "@/lib/units";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://agrivault-api-486y.onrender.com";
 
-const fmtNum = (n: any) => (n == null || n === "" ? "-" : Number(n).toLocaleString());
+const nothing: any = null;
+const n = (v: any) => Number(v) || 0;
+const fmtNum = (v: any) => (v == null || v === "" ? "-" : Number(v).toLocaleString());
 const fmtDate = (d: any) => (d ? new Date(d).toLocaleString() : "-");
+const fmtDay = (d: any) => (d ? new Date(d).toLocaleDateString() : "-");
+
+function Row(props: any) {
+  return (
+    <div className="flex justify-between gap-4 py-2 border-b last:border-0 text-sm">
+      <span className="text-gray-500">{props.label}</span>
+      <span className="font-medium text-gray-800 text-right">{props.value ?? "-"}</span>
+    </div>
+  );
+}
+
+function quantityText(d: any) {
+  if (d.units && d.unit_size) {
+    const unit = d.unit_label === "batta" ? "L" : "kg";
+    return `${n(d.units).toLocaleString()} ${plural(d.unit_label || "bag", n(d.units))} × ${n(d.unit_size)} ${unit}`;
+  }
+  return `${fmtNum(d.quantity_kg)} kg`;
+}
 
 export default function VerifyReceipt() {
-  const params = useParams<{ code: string }>();
+  const params: any = useParams();
   const code = String(params?.code || "").toUpperCase();
-  const [state, setState] = useState<"loading" | "valid" | "invalid" | "error">("loading");
-  const [data, setData] = useState<any>(null);
+  const [state, setState] = useState("loading");
+  const [data, setData] = useState(nothing);
   const [checkedAt, setCheckedAt] = useState("");
 
   useEffect(() => {
     if (!code) return;
     (async () => {
       try {
-        const res = await fetch(`${API_URL}/review/public/${encodeURIComponent(code)}`);
-        if (res.status === 404) setState("invalid");
-        else if (!res.ok) setState("error");
-        else {
-          setData(await res.json());
+        // Marketplace orders first
+        const res = await fetch(`${API_URL}/marketplace/receipt/${encodeURIComponent(code)}`, { cache: "no-store" });
+        if (res.ok) {
+          const d = await res.json();
+          setData({ ...d, kind: "marketplace" });
           setState("valid");
+        } else if (res.status === 404) {
+          // Farmer intake receipts and older purchases
+          const old = await fetch(`${API_URL}/review/public/${encodeURIComponent(code)}`, { cache: "no-store" });
+          if (old.status === 404) setState("invalid");
+          else if (!old.ok) setState("error");
+          else {
+            const d = await old.json();
+            setData({ ...d, kind: "legacy" });
+            setState("valid");
+          }
+        } else {
+          setState("error");
         }
       } catch {
         setState("error");
@@ -34,12 +68,29 @@ export default function VerifyReceipt() {
     })();
   }, [code]);
 
-  const Row = ({ label, value }: { label: string; value: any }) => (
-    <div className="flex justify-between gap-4 py-2 border-b last:border-0 text-sm">
-      <span className="text-gray-500">{label}</span>
-      <span className="font-medium text-gray-800 text-right">{value ?? "-"}</span>
-    </div>
-  );
+  const isMarket = data && data.kind === "marketplace";
+  const status = String((data && data.status) || "").toLowerCase();
+  const paid = status === "completed";
+  const waiting = status === "pending";
+
+  let bannerCls = "bg-green-600";
+  let bannerIcon = "✅";
+  let bannerText = "Verified AgriVault receipt";
+  if (isMarket) {
+    if (paid) {
+      bannerText = "Verified purchase receipt";
+    } else if (waiting) {
+      bannerCls = "bg-yellow-500";
+      bannerIcon = "⏳";
+      bannerText = "Order placed, payment not confirmed yet";
+    } else {
+      bannerCls = "bg-gray-500";
+      bannerIcon = "⛔";
+      bannerText = "This order was cancelled";
+    }
+  } else if (data && data.type === "purchase") {
+    bannerText = "Verified purchase receipt";
+  }
 
   return (
     <div className="min-h-screen bg-gray-50 p-4">
@@ -70,16 +121,39 @@ export default function VerifyReceipt() {
 
         {state === "valid" && data && (
           <div className="bg-white rounded-2xl shadow-lg overflow-hidden">
-            <div className="bg-green-600 text-white p-5 text-center">
-              <div className="text-4xl">✅</div>
-              <p className="font-bold text-lg">
-                {data.type === "purchase" ? "Verified purchase receipt" : "Verified AgriVault receipt"}
-              </p>
-              {data.receipt_number && <p className="font-mono text-xs mt-1 text-green-100">{data.receipt_number}</p>}
+            <div className={`${bannerCls} text-white p-5 text-center`}>
+              <div className="text-4xl">{bannerIcon}</div>
+              <p className="font-bold text-lg">{bannerText}</p>
+              {data.receipt_number && <p className="font-mono text-xs mt-1 text-white/80">{data.receipt_number}</p>}
             </div>
 
             <div className="p-5">
-              {data.type === "intake" ? (
+              {isMarket ? (
+                <>
+                  <Row label="Buyer" value={data.company_name || data.contact_person} />
+                  <Row label="Crop" value={`${data.crop_type ?? "-"}${data.variety ? ` (${data.variety})` : ""}`} />
+                  <Row label="Quantity" value={quantityText(data)} />
+                  {data.units && data.price_per_unit ? (
+                    <Row label={`Price per ${data.unit_label || "bag"}`} value={nle(data.price_per_unit)} />
+                  ) : null}
+                  <Row label={`Price per ${data.unit_label === "batta" ? "litre" : "kg"}`} value={nle(data.price_per_kg)} />
+                  <Row label="Subtotal" value={nle(data.subtotal)} />
+                  {n(data.commission_amount) > 0 && <Row label={`Fee (${data.commission_percent}%)`} value={nle(data.commission_amount)} />}
+                  <Row label="Total" value={nle(data.total_paid)} />
+                  <Row label="Payment status" value={paid ? "Paid" : waiting ? "Waiting for payment" : "Cancelled"} />
+                  {data.paid_at && <Row label="Paid on" value={fmtDate(data.paid_at)} />}
+                  <Row label="Ordered on" value={fmtDate(data.created_at)} />
+
+                  <div className="mt-4 bg-green-50 rounded-xl p-4">
+                    <p className="text-xs font-bold text-green-800 uppercase tracking-wide mb-1">Where it came from</p>
+                    <Row label="Warehouse" value={data.warehouse_name ? `${data.warehouse_name}${data.warehouse_location ? `, ${data.warehouse_location}` : ""}` : "-"} />
+                    {data.origin && data.origin.district && <Row label="District" value={data.origin.district} />}
+                    {data.origin && data.origin.intakeDate && <Row label="Received at warehouse" value={fmtDay(data.origin.intakeDate)} />}
+                    <Row label="Grade" value={(data.origin && data.origin.grade) || "-"} />
+                    {data.origin && data.origin.moisture ? <Row label="Moisture" value={`${data.origin.moisture}%`} /> : null}
+                  </div>
+                </>
+              ) : data.type === "intake" ? (
                 <>
                   <Row label="Farmer" value={data.farmer_name} />
                   <Row label="Farmer phone" value={data.farmer_phone} />
@@ -107,7 +181,7 @@ export default function VerifyReceipt() {
               )}
 
               <div className="flex justify-center mt-5">
-                <ReceiptQR code={data.verify_code} size={140} />
+                <ReceiptQR code={data.verify_code || code} size={140} />
               </div>
 
               <p className="text-[11px] text-gray-400 text-center mt-4">
