@@ -8,14 +8,11 @@ import { compressImage } from "@/lib/image";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://agrivault-api-486y.onrender.com";
 
-// Region -> its districts
-const REGIONS: Record<string, string[]> = {
-  "Northern Region": ["Bombali", "Falaba", "Koinadugu", "Tonkolili"],
-  "North West Region": ["Kambia", "Karene", "Port Loko"],
-  "Southern Region": ["Bo", "Bonthe", "Moyamba", "Pujehun"],
-  "Eastern Region": ["Kailahun", "Kenema", "Kono"],
-  "Western Area": ["Western Area Rural", "Western Area Urban"],
-};
+// Same districts as the admin Register Farmer form
+const DISTRICTS = [
+  "Western Area", "Bombali", "Koinadugu", "Port Loko", "Tonkolili", "Kambia", "Karene",
+  "Bo", "Bonthe", "Moyamba", "Pujehun", "Kenema", "Kailahun", "Kono",
+];
 
 const genPin = () => {
   const a = new Uint32Array(1);
@@ -23,32 +20,23 @@ const genPin = () => {
   return String(1000 + (a[0] % 9000));
 };
 
-const firstRegion = Object.keys(REGIONS)[0];
-
 const emptyForm = {
-  fullName: "",
-  phone: "",
-  idNumber: "",
-  region: firstRegion,
-  district: REGIONS[firstRegion][0],
-  chiefdom: "",
-  village: "",
-  address: "",
-  farmSize: "",
-  pin: "",
+  fullName: "", phone: "", nationalId: "", district: "Western Area",
+  chiefdom: "", village: "", farmSize: "", pin: "",
 };
+const nothing: any = null;
 
 export default function RegisterFarmer() {
   const router = useRouter();
-  const photoRef = useRef<HTMLInputElement>(null);
-  const idRef = useRef<HTMLInputElement>(null);
-  const [agent, setAgent] = useState<any>(null);
+  const photoRef = useRef(null as any);
+  const idRef = useRef(null as any);
+  const [agent, setAgent] = useState(nothing);
   const [form, setForm] = useState(emptyForm);
-  const [photo, setPhoto] = useState<string | null>(null);
-  const [idPhoto, setIdPhoto] = useState<string | null>(null);
+  const [photo, setPhoto] = useState(nothing);
+  const [idPhoto, setIdPhoto] = useState(nothing);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
-  const [result, setResult] = useState<any>(null);
+  const [result, setResult] = useState(nothing);
 
   useEffect(() => {
     try {
@@ -63,49 +51,43 @@ export default function RegisterFarmer() {
     }
   }, [router]);
 
-  const pick = async (e: React.ChangeEvent<HTMLInputElement>, which: "photo" | "id") => {
-    const file = e.target.files?.[0];
+  const pick = async (e: any, which: string) => {
+    const file = e.target.files && e.target.files[0];
     if (!file) return;
     try {
       if (which === "id") setIdPhoto(await compressImage(file, 1200, 0.75));
       else setPhoto(await compressImage(file, 800, 0.7));
     } catch {
-      setError("Could not read that photo. Please try again.");
+      setError("Could not read that image. Please try another one.");
     }
     e.target.value = "";
   };
 
-  const changeRegion = (region: string) => {
-    // When the region changes, reset the district to that region's first one
-    setForm({ ...form, region, district: REGIONS[region][0] });
-  };
-
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: any) => {
     e.preventDefault();
     setError("");
 
-    if (!form.idNumber.trim()) return setError("National ID number is required.");
-    if (!idPhoto) return setError("Please take a photo of the National ID card.");
+    if (!form.nationalId.trim()) return setError("National ID number is required.");
+    if (!idPhoto) return setError("Please add a photo of the National ID card.");
 
     setSaving(true);
     const pin = /^\d{4,6}$/.test(form.pin) ? form.pin : genPin();
+    const location = [form.village, form.chiefdom, form.district].map((x) => x.trim()).filter(Boolean).join(", ");
 
-    // One readable line: address, village, chiefdom, district, region
-    const location = [form.address, form.village, form.chiefdom, form.district, form.region]
-      .map((s) => s.trim())
-      .filter(Boolean)
-      .join(", ");
-
+    // The same fields the admin form sends
     const farmerData = {
       fullName: form.fullName.trim(),
       phone: form.phone.trim(),
-      idNumber: form.idNumber.trim(),
+      nationalId: form.nationalId.trim(),
+      district: form.district,
+      chiefdom: form.chiefdom.trim(),
+      village: form.village.trim(),
       location,
       farmSize: form.farmSize.trim(),
       pin,
-      photoUrl: photo,
-      idPhotoUrl: idPhoto,
-      registeredBy: agent?.id,
+      photoBase64: photo,
+      idCardBase64: idPhoto,
+      registeredBy: agent ? agent.id : undefined,
     };
 
     if (isOnline()) {
@@ -118,7 +100,7 @@ export default function RegisterFarmer() {
         const data = await res.json().catch(() => null);
         if (!res.ok) {
           // The server refused it (for example a duplicate phone or ID). Do not pretend it saved.
-          setError((Array.isArray(data?.message) ? data.message.join(", ") : data?.message) || "Registration failed.");
+          setError((Array.isArray(data?.message) ? data.message.join(", ") : data?.message) || "Registration failed. Please check the details.");
         } else {
           setResult({ name: data.full_name, phone: data.phone, pin: data.pin, offline: false });
         }
@@ -148,17 +130,18 @@ export default function RegisterFarmer() {
       <div className="min-h-screen bg-green-50 flex items-center justify-center p-4">
         <div className="bg-white rounded-2xl shadow-lg p-6 text-center max-w-sm w-full">
           <div className="text-5xl mb-3">✅</div>
-          <h2 className="text-xl font-bold text-green-700">Farmer Saved!</h2>
+          <h2 className="text-xl font-bold text-green-700">Farmer registered</h2>
           <p className="text-gray-700 font-medium mt-1">{result.name}</p>
-          <p className="text-gray-500 text-sm">{result.phone}</p>
+          <p className="text-gray-500 text-sm">+{String(result.phone || "").replace(/^\+/, "")}</p>
 
-          <div className="bg-gray-50 border rounded-xl p-4 my-4">
-            <p className="text-xs text-gray-500">Farmer login PIN. Tell the farmer now.</p>
+          <div className="bg-white border rounded-xl p-4 my-4">
+            <p className="text-xs text-gray-500 mb-1">Login PIN. Give this to the farmer now.</p>
             <p className="text-3xl font-bold tracking-widest text-gray-800">{result.pin}</p>
+            <p className="text-xs text-gray-400 mt-1">It is shown only once.</p>
           </div>
 
           <p className="text-gray-500 text-xs mb-4">
-            {result.offline ? "Saved offline. It will upload when you sync. The PIN works after syncing." : "Uploaded to server."}
+            {result.offline ? "Saved offline. It will upload when you sync. The PIN works after syncing." : "Uploaded to the server. You can now create receipts for this farmer."}
           </p>
 
           <div className="flex gap-3">
@@ -170,141 +153,96 @@ export default function RegisterFarmer() {
     );
   }
 
-  const input = "w-full px-4 py-3 border border-gray-200 rounded-xl bg-white";
-  const label = "block text-xs font-medium text-gray-600 mb-1";
+  const input = "w-full px-3 py-2.5 border border-gray-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-green-500";
+  const label = "block text-sm font-medium text-gray-700 mb-1";
 
   return (
     <div className="min-h-screen bg-gray-50">
       <div className="bg-orange-600 text-white p-4 sticky top-0 z-10">
-        <div className="max-w-md mx-auto flex items-center gap-3">
+        <div className="max-w-lg mx-auto flex items-center gap-3">
           <Link href="/agent/dashboard" className="text-lg">←</Link>
           <h1 className="font-bold">Register Farmer</h1>
         </div>
       </div>
 
-      <div className="max-w-md mx-auto p-4">
-        {error && <div className="bg-red-50 text-red-700 px-4 py-3 rounded-xl text-sm mb-4">{error}</div>}
+      <div className="max-w-lg mx-auto p-4">
+        <p className="text-gray-500 text-sm mb-4">A National ID number and ID card photo are required.</p>
 
-        <form onSubmit={handleSubmit} className="space-y-4">
-          {/* National ID card photo: required, wide because ID cards are landscape */}
-          <div className="bg-white rounded-xl shadow p-4">
-            <p className="text-sm font-bold text-gray-800 mb-1">National ID card photo <span className="text-red-500">*</span></p>
-            <p className="text-xs text-gray-500 mb-3">Lay the card flat in good light. All the writing must be readable.</p>
-            {idPhoto ? (
-              <div className="relative">
-                <img src={idPhoto} alt="ID card" className="w-full h-44 object-cover rounded-xl" />
-                <button type="button" onClick={() => setIdPhoto(null)} className="absolute top-2 right-2 bg-red-500 text-white w-7 h-7 rounded-full text-sm">✕</button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => idRef.current?.click()}
-                className="w-full h-32 border-2 border-dashed border-orange-300 rounded-xl flex flex-col items-center justify-center text-orange-500"
-              >
-                <span className="text-3xl">🪪</span>
-                <span className="text-sm font-medium">Tap to photograph the ID card</span>
-              </button>
-            )}
-            <input ref={idRef} type="file" accept="image/*" capture="environment" onChange={(e) => pick(e, "id")} className="hidden" />
+        {error && <div className="bg-red-50 text-red-700 px-4 py-3 rounded-lg mb-4 text-sm">{error}</div>}
+
+        <form onSubmit={handleSubmit} className="bg-white rounded-xl shadow p-5 space-y-4">
+          <div>
+            <label className={label}>Full name *</label>
+            <input required className={input} value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} />
           </div>
 
-          {/* Farmer photo */}
-          <div className="bg-white rounded-xl shadow p-4 flex items-center gap-4">
-            {photo ? (
-              <div className="relative shrink-0">
-                <img src={photo} alt="Farmer" className="w-20 h-20 object-cover rounded-xl" />
-                <button type="button" onClick={() => setPhoto(null)} className="absolute -top-2 -right-2 bg-red-500 text-white w-6 h-6 rounded-full text-xs">✕</button>
-              </div>
-            ) : (
-              <button
-                type="button"
-                onClick={() => photoRef.current?.click()}
-                className="w-20 h-20 shrink-0 border-2 border-dashed border-gray-300 rounded-xl flex flex-col items-center justify-center text-gray-400"
-              >
-                <span className="text-2xl">📷</span>
-                <span className="text-[10px]">Take photo</span>
-              </button>
-            )}
-            <div>
-              <p className="text-sm font-bold text-gray-800">Farmer photo</p>
-              <p className="text-xs text-gray-500">A clear photo of the farmer&apos;s face.</p>
-            </div>
-            <input ref={photoRef} type="file" accept="image/*" capture="user" onChange={(e) => pick(e, "photo")} className="hidden" />
+          <div>
+            <label className={label}>Phone number *</label>
+            <input required type="tel" className={input} placeholder="+23277123456" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} />
           </div>
 
-          {/* Personal details */}
-          <div className="bg-white rounded-xl shadow p-4 space-y-3">
-            <div>
-              <label className={label}>Full name *</label>
-              <input required value={form.fullName} onChange={(e) => setForm({ ...form, fullName: e.target.value })} className={input} />
-            </div>
-            <div>
-              <label className={label}>Phone number *</label>
-              <input required type="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} className={input} />
-            </div>
-            <div>
-              <label className={label}>National ID number *</label>
-              <input required value={form.idNumber} onChange={(e) => setForm({ ...form, idNumber: e.target.value })} className={input} />
-            </div>
+          <div>
+            <label className={label}>National ID number *</label>
+            <input required className={input} placeholder="e.g. SL123456789" value={form.nationalId} onChange={(e) => setForm({ ...form, nationalId: e.target.value })} />
           </div>
 
-          {/* Where the farmer lives */}
-          <div className="bg-white rounded-xl shadow p-4 space-y-3">
-            <p className="text-sm font-bold text-gray-800">Where the farmer lives</p>
-            <div>
-              <label className={label}>Region *</label>
-              <select value={form.region} onChange={(e) => changeRegion(e.target.value)} className={input}>
-                {Object.keys(REGIONS).map((r) => <option key={r} value={r}>{r}</option>)}
-              </select>
-            </div>
+          <div className="grid grid-cols-2 gap-3">
             <div>
               <label className={label}>District *</label>
-              <select value={form.district} onChange={(e) => setForm({ ...form, district: e.target.value })} className={input}>
-                {REGIONS[form.region].map((d) => <option key={d} value={d}>{d}</option>)}
+              <select required className={input} value={form.district} onChange={(e) => setForm({ ...form, district: e.target.value })}>
+                {DISTRICTS.map((d) => <option key={d} value={d}>{d}</option>)}
               </select>
             </div>
-            <div className="grid grid-cols-2 gap-3">
-              <div>
-                <label className={label}>Chiefdom</label>
-                <input value={form.chiefdom} onChange={(e) => setForm({ ...form, chiefdom: e.target.value })} className={input} />
-              </div>
-              <div>
-                <label className={label}>Village / Town *</label>
-                <input required value={form.village} onChange={(e) => setForm({ ...form, village: e.target.value })} className={input} />
-              </div>
-            </div>
             <div>
-              <label className={label}>Residential address *</label>
-              <textarea
-                required
-                rows={2}
-                placeholder="Street, house description, nearest landmark"
-                value={form.address}
-                onChange={(e) => setForm({ ...form, address: e.target.value })}
-                className={input}
-              />
+              <label className={label}>Chiefdom</label>
+              <input className={input} value={form.chiefdom} onChange={(e) => setForm({ ...form, chiefdom: e.target.value })} />
             </div>
           </div>
 
-          {/* Farm and login */}
-          <div className="bg-white rounded-xl shadow p-4 space-y-3">
+          <div className="grid grid-cols-2 gap-3">
             <div>
-              <label className={label}>Farm size (acres)</label>
-              <input value={form.farmSize} onChange={(e) => setForm({ ...form, farmSize: e.target.value })} className={input} />
+              <label className={label}>Village / Town *</label>
+              <input required className={input} value={form.village} onChange={(e) => setForm({ ...form, village: e.target.value })} />
             </div>
             <div>
-              <label className={label}>Farmer login PIN (4-6 digits, leave blank for automatic)</label>
-              <input
-                inputMode="numeric"
-                value={form.pin}
-                onChange={(e) => setForm({ ...form, pin: e.target.value.replace(/\D/g, "").slice(0, 6) })}
-                className={input}
-              />
+              <label className={label}>Farm size</label>
+              <input className={input} placeholder="e.g. 2 acres" value={form.farmSize} onChange={(e) => setForm({ ...form, farmSize: e.target.value })} />
             </div>
           </div>
 
-          <button type="submit" disabled={saving} className="w-full bg-orange-600 text-white py-3 rounded-xl font-bold hover:bg-orange-700 disabled:opacity-50">
-            {saving ? "Saving..." : isOnline() ? "Save Farmer" : "💾 Save Offline"}
+          <div>
+            <label className={label}>PIN (4 to 6 digits, leave blank to generate one)</label>
+            <input
+              className={input}
+              inputMode="numeric"
+              maxLength={6}
+              placeholder="Auto-generate"
+              value={form.pin}
+              onChange={(e) => setForm({ ...form, pin: e.target.value.replace(/\D/g, "").slice(0, 6) })}
+            />
+          </div>
+
+          <div className="grid grid-cols-2 gap-3">
+            <div>
+              <label className={label}>Farmer photo</label>
+              <input ref={photoRef} type="file" accept="image/*" capture="user" className="hidden" onChange={(e) => pick(e, "photo")} />
+              <button type="button" onClick={() => photoRef.current && photoRef.current.click()} className="w-full py-3 border-2 border-dashed border-gray-300 rounded-lg text-gray-500 text-sm hover:border-green-500">
+                {photo ? "📷 Change" : "📷 Take photo"}
+              </button>
+              {photo && <img src={photo} alt="Farmer" className="mt-2 w-full h-32 object-cover rounded-lg" />}
+            </div>
+            <div>
+              <label className={label}>National ID card photo *</label>
+              <input ref={idRef} type="file" accept="image/*" capture="environment" className="hidden" onChange={(e) => pick(e, "id")} />
+              <button type="button" onClick={() => idRef.current && idRef.current.click()} className="w-full py-3 border-2 border-dashed border-gray-300 rounded-lg text-gray-500 text-sm hover:border-green-500">
+                {idPhoto ? "🪪 Change" : "🪪 Photo of ID"}
+              </button>
+              {idPhoto && <img src={idPhoto} alt="ID card" className="mt-2 w-full h-32 object-cover rounded-lg" />}
+            </div>
+          </div>
+
+          <button type="submit" disabled={saving} className="w-full bg-orange-600 hover:bg-orange-700 text-white font-semibold py-3 rounded-lg disabled:opacity-50">
+            {saving ? "Registering..." : isOnline() ? "Register Farmer" : "💾 Save Offline"}
           </button>
         </form>
       </div>
