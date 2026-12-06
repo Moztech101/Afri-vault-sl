@@ -87,18 +87,36 @@ export class CompanyStockService {
     return result[0];
   }
 
+  // Buy a farmer's receipt into company stock. A receipt can be bought only once.
   async purchaseFromFarmer(dto: any) {
-    const totalCost = Number(dto.netWeightKg) * Number(dto.purchasePricePerKg);
+    const receiptId = dto?.receiptId ?? dto?.receipt_id;
+    if (!receiptId) throw new BadRequestException('Choose a receipt to buy');
+
+    const already = await this.repo.query(`SELECT id FROM company_stock WHERE receipt_id::text = $1 LIMIT 1`, [String(receiptId)]);
+    if (already.length) throw new BadRequestException('This receipt is already in company stock');
+
+    const rows = await this.repo.query(
+      `SELECT id, crop_type, variety, net_weight_kg, price_per_kg, warehouse_id FROM intake_receipts WHERE id::text = $1`,
+      [String(receiptId)],
+    );
+    const r = rows[0];
+    if (!r) throw new NotFoundException('Receipt not found');
+
+    const price = Number(dto?.purchasePricePerKg) || Number(r.price_per_kg) || 0;
+    const kg = Number(r.net_weight_kg) || 0;
+    if (!(kg > 0)) throw new BadRequestException('This receipt has no weight recorded');
+    if (!(price > 0)) throw new BadRequestException('Enter the price per kg you are paying the farmer');
+
     return this.create({
-      cropType: dto.cropType,
-      variety: dto.variety,
-      netWeightKg: dto.netWeightKg,
-      purchasePricePerKg: dto.purchasePricePerKg,
-      sellingPricePerKg: dto.sellingPricePerKg || null,
-      totalPurchaseCost: isFinite(totalCost) ? totalCost : null,
+      cropType: r.crop_type,
+      variety: r.variety,
+      netWeightKg: kg,
+      purchasePricePerKg: price,
+      sellingPricePerKg: dto?.sellingPricePerKg || null,
+      totalPurchaseCost: kg * price,
       status: 'in_stock',
-      warehouseId: dto.warehouseId,
-      receiptId: dto.receiptId,
+      warehouseId: r.warehouse_id,
+      receiptId: r.id,
     });
   }
 
