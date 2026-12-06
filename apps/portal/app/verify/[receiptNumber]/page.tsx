@@ -1,5 +1,6 @@
 "use client";
 
+import { nle } from "@/lib/currency";
 import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 
@@ -46,8 +47,8 @@ export default function VerifyReceipt() {
           <div className="border-t pt-4 space-y-3">
             <div className="flex justify-between"><span className="text-gray-500">Crop</span><span className="font-semibold">{receipt.cropType} {receipt.variety || ''} (Grade {receipt.grade || 'N/A'})</span></div>
             <div className="flex justify-between"><span className="text-gray-500">Net Weight</span><span className="font-semibold">{Number(receipt.netWeightKg).toFixed(2)} kg</span></div>
-            <div className="flex justify-between"><span className="text-gray-500">Gross Value</span><span className="font-semibold text-green-600">Le {Number(receipt.grossValue).toLocaleString()}</span></div>
-            <div className="flex justify-between"><span className="text-gray-500">Balance</span><span className="font-semibold text-green-600">Le {Number(receipt.balanceAmount).toLocaleString()}</span></div>
+            <div className="flex justify-between"><span className="text-gray-500">Gross Value</span><span className="font-semibold text-green-600">{nle(Number(receipt.grossValue))}</span></div>
+            <div className="flex justify-between"><span className="text-gray-500">Balance</span><span className="font-semibold text-green-600">{nle(Number(receipt.balanceAmount))}</span></div>
             <div className="flex justify-between"><span className="text-gray-500">Date</span><span className="font-semibold">{new Date(receipt.createdAt).toLocaleDateString()}</span></div>
           </div>
           <div className="bg-green-50 rounded-xl p-4 text-center">
