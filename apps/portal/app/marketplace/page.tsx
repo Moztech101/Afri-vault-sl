@@ -10,14 +10,16 @@ const TOKEN_KEY = "agri_buyer_receipts_token";
 const NAME_KEY = "agri_buyer_receipts_name";
 
 const n = (v: any) => Number(v) || 0;
+const emptyList: any[] = [];
+const nothing: any = null;
 
-const EMOJI: Record<string, string> = {
+const EMOJI: any = {
   rice: "🌾", cassava: "🥔", groundnut: "🥜", maize: "🌽", cocoa: "🍫", coffee: "☕",
   pepper: "🌶️", "palm oil": "🛢️", beans: "🫘", ginger: "🫚", "sweet potato": "🍠",
 };
 const emojiFor = (crop: string) => EMOJI[String(crop || "").toLowerCase()] || "🌱";
 
-function readBuyer(): any {
+function readBuyer() {
   try {
     return JSON.parse(localStorage.getItem("agri_buyer") || "null");
   } catch {
@@ -58,21 +60,21 @@ function Photo({ lot, className }: { lot: any; className: string }) {
 }
 
 export default function MarketplacePage() {
-  const [lots, setLots] = useState<any[]>([]);
+  const [lots, setLots] = useState(emptyList);
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false);
   const [search, setSearch] = useState("");
   const [crop, setCrop] = useState("");
   const [sort, setSort] = useState("newest");
-  const [buyer, setBuyer] = useState<any>(null);
+  const [buyer, setBuyer] = useState(nothing);
 
-  const [selected, setSelected] = useState<any>(null);
+  const [selected, setSelected] = useState(nothing);
   const [units, setUnits] = useState(1);
   const [needPassword, setNeedPassword] = useState(false);
   const [password, setPassword] = useState("");
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState("");
-  const [done, setDone] = useState<any>(null);
+  const [done, setDone] = useState(nothing);
 
   // Guest request (no account)
   const [guestOpen, setGuestOpen] = useState(false);
@@ -104,23 +106,26 @@ export default function MarketplacePage() {
     return () => clearInterval(t);
   }, [load]);
 
-  const crops = useMemo(
-    () => Array.from(new Set(lots.map((l) => l.crop_type).filter(Boolean))).sort() as string[],
-    [lots]
-  );
+  const crops = useMemo(() => {
+    const seen: any[] = [];
+    lots.forEach((l: any) => {
+      if (l.crop_type && seen.indexOf(l.crop_type) === -1) seen.push(l.crop_type);
+    });
+    return seen.sort();
+  }, [lots]);
 
   const shown = useMemo(() => {
     const q = search.trim().toLowerCase();
     const list = lots.filter(
-      (l) =>
+      (l: any) =>
         (!crop || l.crop_type === crop) &&
         (!q || `${l.crop_type || ""} ${l.variety || ""} ${l.warehouse_location || ""}`.toLowerCase().includes(q))
     );
-    const by: Record<string, (a: any, b: any) => number> = {
-      price_asc: (a, b) => n(a.price_per_base) - n(b.price_per_base),
-      price_desc: (a, b) => n(b.price_per_base) - n(a.price_per_base),
-      weight_desc: (a, b) => n(b.net_weight_kg) - n(a.net_weight_kg),
-      newest: (a, b) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
+    const by: any = {
+      price_asc: (a: any, b: any) => n(a.price_per_base) - n(b.price_per_base),
+      price_desc: (a: any, b: any) => n(b.price_per_base) - n(a.price_per_base),
+      weight_desc: (a: any, b: any) => n(b.net_weight_kg) - n(a.net_weight_kg),
+      newest: (a: any, b: any) => new Date(b.created_at).getTime() - new Date(a.created_at).getTime(),
     };
     return [...list].sort(by[sort] || by.newest);
   }, [lots, search, crop, sort]);
@@ -182,7 +187,7 @@ export default function MarketplacePage() {
     }
   };
 
-  const confirmPassword = async (e: React.FormEvent) => {
+  const confirmPassword = async (e: any) => {
     e.preventDefault();
     if (!selected || !password) return;
     setBusy(true);
@@ -212,7 +217,7 @@ export default function MarketplacePage() {
     }
   };
 
-  const sendGuest = async (e: React.FormEvent) => {
+  const sendGuest = async (e: any) => {
     e.preventDefault();
     if (!selected) return;
     setBusy(true);
@@ -293,7 +298,7 @@ export default function MarketplacePage() {
         {crops.length > 1 && (
           <div className="flex gap-2 overflow-x-auto pb-2 mb-4">
             <button onClick={() => setCrop("")} className={`px-3 py-1.5 rounded-full text-sm whitespace-nowrap ${crop === "" ? "bg-green-600 text-white" : "bg-white border text-gray-600"}`}>All</button>
-            {crops.map((c) => (
+            {crops.map((c: any) => (
               <button key={c} onClick={() => setCrop(c)} className={`px-3 py-1.5 rounded-full text-sm whitespace-nowrap ${crop === c ? "bg-green-600 text-white" : "bg-white border text-gray-600"}`}>
                 {emojiFor(c)} {c}
               </button>
@@ -317,7 +322,7 @@ export default function MarketplacePage() {
           </div>
         ) : (
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-            {shown.map((lot) => {
+            {shown.map((lot: any) => {
               const cmp = vsMarket(lot);
               const perBase = n(lot.price_per_base);
               return (
