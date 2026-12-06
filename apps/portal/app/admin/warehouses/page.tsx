@@ -1,5 +1,6 @@
 "use client";
 
+import { nle } from "@/lib/currency";
 import { useEffect, useMemo, useState } from "react";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://agrivault-api-486y.onrender.com";
@@ -32,7 +33,7 @@ function adminId(): string {
   }
 }
 
-const money = (v: any) => `Le ${Math.round(Number(v) || 0).toLocaleString()}`;
+const money = (v: any) => nle(v);
 const kg = (v: any) => `${(Number(v) || 0).toLocaleString(undefined, { maximumFractionDigits: 0 })} kg`;
 
 export default function WarehousesPage() {
