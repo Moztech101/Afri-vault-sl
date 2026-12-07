@@ -17,6 +17,8 @@ function authHeaders(): Record<string, string> {
 const fmtNum = (n: any) => (n == null || n === "" ? "-" : Number(n).toLocaleString());
 const fmtDate = (d: any) => (d ? new Date(d).toLocaleDateString() : "-");
 
+const bagText = (r: any) => (r && Number(r.units) > 0 ? `${Number(r.units)} ${r.unit_label || "bag"}${Number(r.units) === 1 ? "" : "s"} × ${Number(r.unit_size)} kg` : "");
+
 export default function AdminReceipts() {
   const [receipts, setReceipts] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -117,7 +119,7 @@ export default function AdminReceipts() {
                     <div className="text-xs text-gray-500">{r.farmer_phone ?? ""}</div>
                   </td>
                   <td className="px-4 py-3">{r.crop_type ?? "-"}{r.variety ? ` (${r.variety})` : ""}</td>
-                  <td className="px-4 py-3">{fmtNum(r.net_weight_kg)}</td>
+                  <td className="px-4 py-3">{fmtNum(r.net_weight_kg)}{bagText(r) && <div className="text-xs text-gray-500">{bagText(r)}</div>}</td>
                   <td className="px-4 py-3">{fmtNum(r.total_value)}</td>
                   <td className="px-4 py-3">{r.quality_grade ?? "-"}</td>
                   <td className="px-4 py-3">{r.warehouse_name ?? "-"}</td>
@@ -133,7 +135,7 @@ export default function AdminReceipts() {
                   <tr className="bg-gray-50">
                     <td colSpan={10} className="px-4 py-4">
                       <div className="text-sm text-gray-700 mb-3 space-y-1">
-                        <p>Moisture: {r.moisture_level ? `${r.moisture_level}%` : "-"} · Price per kg: {nle(r.price_per_kg)}</p>
+                        <p>Moisture: {r.moisture_level ? `${r.moisture_level}%` : "-"} · {Number(r.units) > 0 ? `Price per ${r.unit_label || "bag"}: ${nle(r.price_per_unit)}` : `Price per kg: ${nle(r.price_per_kg)}`}</p>
                         {r.notes && <p>Notes: {r.notes}</p>}
                       </div>
                       {r.verify_code && (
