@@ -4,11 +4,14 @@ import {
 } from '@nestjs/common';
 import { createHash, createHmac, timingSafeEqual } from 'crypto';
 import { DataSource } from 'typeorm';
+import { FxService } from './fx.service';
 
 // Set MARKET_COMMISSION_PERCENT in Render to charge a commission. Default is 0.
 const envPct = Number(process.env.MARKET_COMMISSION_PERCENT);
 const COMMISSION = isFinite(envPct) && envPct >= 0 ? envPct : 0;
-const MAX_PENDING_PER_BUYER = 5;
+const MAX_PENDING_ORDERS = 5; // unpaid orders (each cart counts once) per buyer
+const MAX_CART_LINES = 10;
+const CURRENCY_CODES = ['SLE', 'USD', 'NGN', 'GHS', 'XOF', 'GMD', 'LRD', 'GNF', 'EUR', 'GBP'];
 const HOLD_HOURS = 48; // unconfirmed orders are released after this long
 
 const r2 = (x: number) => Math.round(x * 100) / 100;
@@ -52,7 +55,10 @@ const LISTED_WHERE = `cs.status = 'in_stock' AND cs.listed = true AND cs.list_pr
 
 @Injectable()
 export class MarketplaceService {
-  constructor(private readonly ds: DataSource) {}
+  constructor(
+    private readonly ds: DataSource,
+    private readonly fx: FxService,
+  ) {}
 
   // ---------- who is asking ----------
 
@@ -100,7 +106,7 @@ export class MarketplaceService {
 
   // Cancel a pending order and put its stock back on sale
   private async cancelCore(id: string, newStatus: 'cancelled' | 'expired'): Promise<boolean> {
-    return this.ds.transaction(async (m) => {
+    return this.ds.transaction(async (m: any) => {
       const upd = rowsOf(
         await m.query(
           `UPDATE buyer_purchases SET status = $2 WHERE id::text = $1 AND status = 'pending' RETURNING stock_id`,
@@ -252,14 +258,104 @@ export class MarketplaceService {
     return { ok: true };
   }
 
-  // ---------- buyer: place an order for some bags of a lot ----------
+  // ---------- settings the public page needs: how to pay, how to reach us ----------
+
+  private async contactInfo() {
+    const out: any = { whatsapp: '', phone: '', email: '' };
+    try {
+      const rows = await this.ds.query(`SELECT key, value FROM market_settings`);
+      rows.forEach((r: any) => {
+        if (r.key === 'contact_whatsapp') out.whatsapp = r.value || '';
+        if (r.key === 'contact_phone') out.phone = r.value || '';
+        if (r.key === 'contact_email') out.email = r.value || '';
+      });
+    } catch {
+      // table not created yet
+    }
+    return out;
+  }
+
+  private splitCurrencies(text: any): string[] {
+    return String(text || 'SLE')
+      .split(',')
+      .map((s) => s.trim().toUpperCase())
+      .filter((s) => s);
+  }
+
+  async config() {
+    let methods: any[] = [];
+    try {
+      methods = await this.ds.query(
+        `SELECT code, label, kind, currencies FROM payment_methods WHERE enabled = true ORDER BY sort_order, label`,
+      );
+    } catch {
+      methods = [];
+    }
+    return {
+      methods: methods.map((m) => ({
+        code: m.code,
+        label: m.label,
+        kind: m.kind,
+        currencies: this.splitCurrencies(m.currencies),
+      })),
+      contact: await this.contactInfo(),
+    };
+  }
+
+  // How many of this currency is one NLe worth
+  private async currencyPerNle(code: string): Promise<number> {
+    try {
+      const r: any = await this.fx.rates();
+      const sle = Number(r.sle_per_usd);
+      const cur = Number(r.rates && r.rates[code]);
+      if (sle > 0 && cur > 0) return cur / sle;
+    } catch {
+      // fall through
+    }
+    throw new BadRequestException('That currency is not available right now. Please pay in NLe.');
+  }
+
+  // ---------- buyer: place an order for one or more lots (a cart) ----------
 
   async createOrder(authHeader: string | undefined, body: any) {
     const buyerId = this.buyerIdFromToken(authHeader);
-    const stockId = String(body?.stockId || '').trim();
-    const units = Math.floor(Number(body?.units));
-    if (!stockId) throw new BadRequestException('Choose a lot to buy');
-    if (!isFinite(units) || units < 1) throw new BadRequestException('Choose how many to buy');
+
+    // Cart lines (the old single-lot shape still works)
+    const rawItems: any[] =
+      Array.isArray(body?.items) && body.items.length ? body.items : [{ stockId: body?.stockId, units: body?.units }];
+    const lines: { stockId: string; units: number }[] = [];
+    for (const it of rawItems) {
+      const stockId = String(it?.stockId || '').trim();
+      const units = Math.floor(Number(it?.units));
+      if (!stockId) throw new BadRequestException('Choose a lot to buy');
+      if (!isFinite(units) || units < 1) throw new BadRequestException('Choose how many to buy');
+      const same = lines.find((l) => l.stockId === stockId);
+      if (same) same.units += units;
+      else lines.push({ stockId, units });
+    }
+    if (lines.length > MAX_CART_LINES) {
+      throw new BadRequestException(`You can order up to ${MAX_CART_LINES} different lots at once`);
+    }
+
+    // How they will pay, and in which currency
+    let methods: any[] = [];
+    try {
+      methods = await this.ds.query(`SELECT * FROM payment_methods WHERE enabled = true ORDER BY sort_order`);
+    } catch {
+      methods = [];
+    }
+    if (!methods.length) {
+      methods = [{ code: 'cash', label: 'Cash at the warehouse', kind: 'cash', currencies: 'SLE', instructions: '' }];
+    }
+    const wanted = String(body?.paymentMethod || '').trim();
+    const method = methods.find((m) => m.code === wanted) || (!wanted && methods.length === 1 ? methods[0] : null);
+    if (!method) throw new BadRequestException('Choose how you will pay');
+    const allowed = this.splitCurrencies(method.currencies);
+    const currency = String(body?.currency || allowed[0] || 'SLE').toUpperCase();
+    if (!CURRENCY_CODES.includes(currency) || !allowed.includes(currency)) {
+      throw new BadRequestException(`${method.label} cannot be paid in ${currency}`);
+    }
+    const rate = currency === 'SLE' ? 1 : await this.currencyPerNle(currency);
 
     await this.releaseExpired();
 
@@ -270,104 +366,157 @@ export class MarketplaceService {
     }
 
     const pending = await this.ds.query(
-      `SELECT COUNT(*)::int AS n FROM buyer_purchases WHERE buyer_account_id::text = $1 AND status = 'pending'`,
+      `SELECT COUNT(DISTINCT COALESCE(order_group, id::text))::int AS n
+       FROM buyer_purchases WHERE buyer_account_id::text = $1 AND status = 'pending'`,
       [buyerId],
     );
-    if (pending[0].n >= MAX_PENDING_PER_BUYER) {
-      throw new BadRequestException('You have several orders waiting for confirmation. Please wait for AgriVault to confirm them first.');
+    if (pending[0].n >= MAX_PENDING_ORDERS) {
+      throw new BadRequestException('You have several orders waiting for payment. Please complete those first.');
     }
 
-    return this.ds.transaction(async (m) => {
-      const found = rowsOf(
-        await m.query(`SELECT * FROM company_stock WHERE id::text = $1 FOR UPDATE`, [stockId]),
-      );
-      const lot = found[0];
-      if (!lot || lot.status !== 'in_stock' || !lot.listed) {
-        throw new ConflictException('Sorry, this lot was just taken or is no longer for sale.');
+    const group = `G${Date.now().toString(36).toUpperCase()}${Math.floor(Math.random() * 900 + 100)}`;
+
+    return this.ds.transaction(async (m: any) => {
+      const items: any[] = [];
+      for (let i = 0; i < lines.length; i++) {
+        items.push(await this.reserveLine(m, buyerId, lines[i], i, group, method.code, currency, rate));
       }
+      const total = r2(items.reduce((sum, x) => sum + x.total, 0));
+      return {
+        ok: true,
+        orderGroup: group,
+        items,
+        total,
+        payCurrency: currency,
+        payAmount: r2(total * rate),
+        rate,
+        method: {
+          code: method.code,
+          label: method.label,
+          kind: method.kind,
+          instructions: method.instructions || '',
+          accountName: method.account_name || '',
+          accountNumber: method.account_number || '',
+        },
+      };
+    });
+  }
 
-      const size = Number(lot.unit_size) || 0;
-      const priceUnit = Number(lot.list_price_per_unit) || 0;
-      const net = Number(lot.net_weight_kg) || 0;
-      if (size <= 0 || priceUnit <= 0) throw new ConflictException('This lot is not priced yet.');
+  // Reserve one lot (or part of it) for the buyer
+  private async reserveLine(
+    m: any, buyerId: string, line: { stockId: string; units: number }, index: number,
+    group: string, methodCode: string, currency: string, rate: number,
+  ) {
+    const units = line.units;
+    const found = rowsOf(await m.query(`SELECT * FROM company_stock WHERE id::text = $1 FOR UPDATE`, [line.stockId]));
+    const lot = found[0];
+    if (!lot || lot.status !== 'in_stock' || !lot.listed) {
+      throw new ConflictException('Sorry, one of the lots was just taken or is no longer for sale.');
+    }
 
-      const available = Math.floor(net / size);
-      if (available < 1) throw new ConflictException('Sorry, this lot was just taken.');
-      if (units > available) {
-        throw new ConflictException(`Only ${available} left in this lot. Please choose a smaller number.`);
-      }
-      const minUnits = Math.max(1, Number(lot.min_order_units) || 1);
-      if (units < Math.min(minUnits, available)) {
-        throw new BadRequestException(`The minimum order for this lot is ${minUnits}.`);
-      }
+    const name = `${lot.crop_type || 'This lot'}`;
+    const size = Number(lot.unit_size) || 0;
+    const priceUnit = Number(lot.list_price_per_unit) || 0;
+    const net = Number(lot.net_weight_kg) || 0;
+    if (size <= 0 || priceUnit <= 0) throw new ConflictException(`${name} is not priced yet.`);
 
-      const qty = units * size; // kg (or litres for palm oil)
-      const remaining = net - qty;
-      const costPerBase =
-        Number(lot.purchase_price_per_kg) || (net > 0 ? (Number(lot.total_purchase_cost) || 0) / net : 0);
+    const available = Math.floor(net / size);
+    if (available < 1) throw new ConflictException(`Sorry, ${name} was just taken.`);
+    if (units > available) {
+      throw new ConflictException(`Only ${available} of ${name} left. Please choose a smaller number.`);
+    }
+    const minUnits = Math.max(1, Number(lot.min_order_units) || 1);
+    if (units < Math.min(minUnits, available)) {
+      throw new BadRequestException(`The minimum order for ${name} is ${minUnits}.`);
+    }
 
-      // The ordered part becomes its own reserved lot, so Trading and profit stay correct
-      let orderStockId = String(lot.id);
-      if (remaining > 0.0001) {
-        const newCost = costPerBase > 0 ? r2(costPerBase * remaining) : lot.total_purchase_cost;
-        await m.query(`UPDATE company_stock SET net_weight_kg = $1, total_purchase_cost = $2 WHERE id::text = $3`, [
-          remaining, newCost, String(lot.id),
-        ]);
-        const child = rowsOf(
-          await m.query(
-            `INSERT INTO company_stock
-               (crop_type, variety, net_weight_kg, purchase_price_per_kg, total_purchase_cost, status,
-                warehouse_id, receipt_id, product_image, listed, list_price_per_unit, sell_unit, unit_size,
-                grade, description, parent_stock_id)
-             VALUES ($1, $2, $3, $4, $5, 'reserved', $6, $7, $8, false, $9, $10, $11, $12, $13, $14)
-             RETURNING id`,
-            [
-              lot.crop_type, lot.variety, qty, lot.purchase_price_per_kg,
-              costPerBase > 0 ? r2(costPerBase * qty) : null,
-              lot.warehouse_id, lot.receipt_id, lot.product_image,
-              priceUnit, lot.sell_unit, size, lot.grade, lot.description, String(lot.id),
-            ],
-          ),
-        );
-        orderStockId = String(child[0].id);
-      } else {
-        await m.query(`UPDATE company_stock SET status = 'reserved', listed = false WHERE id::text = $1`, [String(lot.id)]);
-      }
+    const qty = units * size; // kg (or litres for palm oil)
+    const remaining = net - qty;
+    const costPerBase =
+      Number(lot.purchase_price_per_kg) || (net > 0 ? (Number(lot.total_purchase_cost) || 0) / net : 0);
 
-      const subtotal = r2(units * priceUnit);
-      const commission = r2((subtotal * COMMISSION) / 100);
-      const total = r2(subtotal + commission);
-      const pricePerBase = Math.round((priceUnit / size) * 10000) / 10000;
-      const label = unitLabel(lot.crop_type, lot.sell_unit, size);
-      const receiptNo = `AV-${Date.now().toString(36).toUpperCase()}${Math.floor(Math.random() * 90 + 10)}`;
-
-      const ins = rowsOf(
+    // The ordered part becomes its own reserved lot, so Trading and profit stay correct
+    let orderStockId = String(lot.id);
+    if (remaining > 0.0001) {
+      const newCost = costPerBase > 0 ? r2(costPerBase * remaining) : lot.total_purchase_cost;
+      await m.query(`UPDATE company_stock SET net_weight_kg = $1, total_purchase_cost = $2 WHERE id::text = $3`, [
+        remaining, newCost, String(lot.id),
+      ]);
+      const child = rowsOf(
         await m.query(
-          `INSERT INTO buyer_purchases
-             (buyer_account_id, stock_id, crop_type, variety, quantity_kg, price_per_kg, subtotal,
-              commission_percent, commission_amount, total_paid, receipt_number, status,
-              units, unit_label, unit_size, price_per_unit)
-           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'pending', $12, $13, $14, $15)
-           RETURNING id, receipt_number, verify_code, total_paid`,
+          `INSERT INTO company_stock
+             (crop_type, variety, net_weight_kg, purchase_price_per_kg, total_purchase_cost, status,
+              warehouse_id, receipt_id, product_image, listed, list_price_per_unit, sell_unit, unit_size,
+              grade, description, parent_stock_id)
+           VALUES ($1, $2, $3, $4, $5, 'reserved', $6, $7, $8, false, $9, $10, $11, $12, $13, $14)
+           RETURNING id`,
           [
-            buyerId, orderStockId, lot.crop_type, lot.variety, qty, pricePerBase, subtotal,
-            COMMISSION, commission, total, receiptNo, units, label, size, priceUnit,
+            lot.crop_type, lot.variety, qty, lot.purchase_price_per_kg,
+            costPerBase > 0 ? r2(costPerBase * qty) : null,
+            lot.warehouse_id, lot.receipt_id, lot.product_image,
+            priceUnit, lot.sell_unit, size, lot.grade, lot.description, String(lot.id),
           ],
         ),
       );
+      orderStockId = String(child[0].id);
+    } else {
+      await m.query(`UPDATE company_stock SET status = 'reserved', listed = false WHERE id::text = $1`, [String(lot.id)]);
+    }
 
-      return {
-        ok: true,
-        receiptNumber: ins[0].receipt_number,
-        verifyCode: ins[0].verify_code,
-        total: Number(ins[0].total_paid),
-        crop: lot.crop_type,
-        units,
-        unitLabel: label,
-        unitSize: size,
-        baseUnit: lot.sell_unit === 'batta' ? 'L' : 'kg',
-      };
-    });
+    const subtotal = r2(units * priceUnit);
+    const commission = r2((subtotal * COMMISSION) / 100);
+    const total = r2(subtotal + commission);
+    const pricePerBase = Math.round((priceUnit / size) * 10000) / 10000;
+    const label = unitLabel(lot.crop_type, lot.sell_unit, size);
+    const receiptNo = `AV-${Date.now().toString(36).toUpperCase()}${Math.floor(Math.random() * 90 + 10)}${index}`;
+
+    const ins = rowsOf(
+      await m.query(
+        `INSERT INTO buyer_purchases
+           (buyer_account_id, stock_id, crop_type, variety, quantity_kg, price_per_kg, subtotal,
+            commission_percent, commission_amount, total_paid, receipt_number, status,
+            units, unit_label, unit_size, price_per_unit,
+            order_group, payment_method, pay_currency, pay_amount, fx_rate)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, 'pending', $12, $13, $14, $15, $16, $17, $18, $19, $20)
+         RETURNING id, receipt_number, verify_code, total_paid`,
+        [
+          buyerId, orderStockId, lot.crop_type, lot.variety, qty, pricePerBase, subtotal,
+          COMMISSION, commission, total, receiptNo, units, label, size, priceUnit,
+          group, methodCode, currency, r2(total * rate), rate,
+        ],
+      ),
+    );
+
+    return {
+      receiptNumber: ins[0].receipt_number,
+      verifyCode: ins[0].verify_code,
+      total: Number(ins[0].total_paid),
+      crop: lot.crop_type,
+      variety: lot.variety,
+      units,
+      unitLabel: label,
+      unitSize: size,
+      baseUnit: lot.sell_unit === 'batta' ? 'L' : 'kg',
+    };
+  }
+
+  // Buyer tells us their payment reference (e.g. the mobile money transaction ID)
+  async submitReference(authHeader: string | undefined, body: any) {
+    const buyerId = this.buyerIdFromToken(authHeader);
+    const group = String(body?.orderGroup || '').trim();
+    const reference = String(body?.reference ?? '').trim().slice(0, 120);
+    if (!group) throw new BadRequestException('Missing order');
+    if (reference.length < 3) throw new BadRequestException('Enter the payment reference');
+    const upd = rowsOf(
+      await this.ds.query(
+        `UPDATE buyer_purchases SET payment_reference = $1
+         WHERE order_group = $2 AND buyer_account_id::text = $3 AND status = 'pending'
+         RETURNING id`,
+        [reference, group, buyerId],
+      ),
+    );
+    if (!upd.length) throw new NotFoundException('Order not found, or it is no longer waiting for payment');
+    return { ok: true };
   }
 
   // ---------- admin ----------
@@ -431,53 +580,140 @@ export class MarketplaceService {
     await this.requireAdmin(adminId);
     await this.releaseExpired();
     return this.ds.query(`
-      SELECT bp.id, bp.receipt_number, bp.crop_type, bp.variety, bp.quantity_kg, bp.price_per_kg,
+      SELECT bp.id, bp.order_group, bp.receipt_number, bp.crop_type, bp.variety, bp.quantity_kg, bp.price_per_kg,
              bp.subtotal, bp.commission_amount, bp.total_paid, bp.status, bp.created_at, bp.paid_at, bp.stock_id,
              bp.units, bp.unit_label, bp.unit_size,
+             bp.payment_method, bp.pay_currency, bp.pay_amount, bp.fx_rate, bp.payment_reference,
+             pm.label AS payment_method_label,
              ba.company_name, ba.contact_person, ba.phone, ba.email
       FROM buyer_purchases bp
       LEFT JOIN buyer_accounts ba ON bp.buyer_account_id::text = ba.id::text
-      ORDER BY bp.created_at DESC LIMIT 200
+      LEFT JOIN payment_methods pm ON pm.code = bp.payment_method
+      ORDER BY bp.created_at DESC LIMIT 300
     `);
+  }
+
+  // Every waiting line of the same cart is handled together
+  private async groupIds(id: string): Promise<string[]> {
+    const rows = await this.ds.query(`SELECT id, order_group FROM buyer_purchases WHERE id::text = $1`, [id]);
+    if (!rows.length) throw new NotFoundException('Order not found or already handled');
+    const g = rows[0].order_group;
+    if (!g) return [String(rows[0].id)];
+    const all = await this.ds.query(`SELECT id FROM buyer_purchases WHERE order_group = $1 AND status = 'pending'`, [g]);
+    const ids = all.map((r: any) => String(r.id));
+    if (!ids.length) throw new NotFoundException('Order not found or already handled');
+    return ids;
+  }
+
+  private async confirmOne(m: any, id: string) {
+    const upd = rowsOf(
+      await m.query(
+        `UPDATE buyer_purchases SET status = 'completed', paid_at = NOW()
+         WHERE id::text = $1 AND status = 'pending'
+         RETURNING stock_id, price_per_kg, buyer_account_id`,
+        [id],
+      ),
+    );
+    if (!upd.length) throw new NotFoundException('Order not found or already handled');
+    const o = upd[0];
+
+    // Marking it sold also records the price on the Price Board (database trigger)
+    await m.query(
+      `UPDATE company_stock SET status = 'sold', selling_price_per_kg = $1, sale_date = NOW() WHERE id::text = $2`,
+      [o.price_per_kg, String(o.stock_id)],
+    );
+
+    // Link the sold lot to the buyer, the same way Trading does
+    await m.query('SAVEPOINT link_buyer');
+    try {
+      await m.query(`UPDATE company_stock SET buyer_id = $1 WHERE id::text = $2`, [o.buyer_account_id, String(o.stock_id)]);
+    } catch {
+      await m.query('ROLLBACK TO SAVEPOINT link_buyer');
+    }
   }
 
   async adminConfirmOrder(adminId: string | undefined, id: string) {
     await this.requireAdmin(adminId);
-    return this.ds.transaction(async (m) => {
-      const upd = rowsOf(
-        await m.query(
-          `UPDATE buyer_purchases SET status = 'completed', paid_at = NOW()
-           WHERE id::text = $1 AND status = 'pending'
-           RETURNING stock_id, price_per_kg, buyer_account_id`,
-          [id],
-        ),
-      );
-      if (!upd.length) throw new NotFoundException('Order not found or already handled');
-      const o = upd[0];
-
-      // Marking it sold also records the price on the Price Board (database trigger)
-      await m.query(
-        `UPDATE company_stock SET status = 'sold', selling_price_per_kg = $1, sale_date = NOW() WHERE id::text = $2`,
-        [o.price_per_kg, String(o.stock_id)],
-      );
-
-      // Link the sold lot to the buyer, the same way Trading does
-      await m.query('SAVEPOINT link_buyer');
-      try {
-        await m.query(`UPDATE company_stock SET buyer_id = $1 WHERE id::text = $2`, [
-          o.buyer_account_id, String(o.stock_id),
-        ]);
-      } catch {
-        await m.query('ROLLBACK TO SAVEPOINT link_buyer');
+    const ids = await this.groupIds(id);
+    return this.ds.transaction(async (m: any) => {
+      for (const oid of ids) {
+        await this.confirmOne(m, oid);
       }
-      return { ok: true };
+      return { ok: true, confirmed: ids.length };
     });
   }
 
   async adminCancelOrder(adminId: string | undefined, id: string) {
     await this.requireAdmin(adminId);
-    const done = await this.cancelCore(id, 'cancelled');
+    const ids = await this.groupIds(id);
+    let done = 0;
+    for (const oid of ids) {
+      if (await this.cancelCore(oid, 'cancelled')) done += 1;
+    }
     if (!done) throw new NotFoundException('Order not found or already handled');
+    return { ok: true, cancelled: done };
+  }
+
+  // ---------- admin: how buyers can pay, and how they reach us ----------
+
+  async adminPaymentMethods(adminId?: string) {
+    await this.requireAdmin(adminId);
+    return this.ds.query(
+      `SELECT code, label, kind, currencies, enabled, instructions, account_name, account_number, provider, sort_order
+       FROM payment_methods ORDER BY sort_order, label`,
+    );
+  }
+
+  async adminUpdatePaymentMethod(adminId: string | undefined, code: string, body: any) {
+    await this.requireAdmin(adminId);
+    const label = String(body?.label ?? '').trim().slice(0, 80);
+    if (!label) throw new BadRequestException('Give the method a name');
+    const currencies = this.splitCurrencies(Array.isArray(body?.currencies) ? body.currencies.join(',') : body?.currencies);
+    if (!currencies.length || currencies.some((c) => !CURRENCY_CODES.includes(c))) {
+      throw new BadRequestException('Choose at least one valid currency');
+    }
+    const enabled = !!body?.enabled;
+    const instructions = String(body?.instructions ?? '').trim().slice(0, 600);
+    const accountName = String(body?.accountName ?? '').trim().slice(0, 100);
+    const accountNumber = String(body?.accountNumber ?? '').trim().slice(0, 60);
+    if (enabled && code !== 'cash' && !accountNumber && !instructions) {
+      throw new BadRequestException('Add the account or number buyers should pay to, or instructions, before switching it on');
+    }
+    const upd = rowsOf(
+      await this.ds.query(
+        `UPDATE payment_methods
+         SET label = $1, currencies = $2, enabled = $3, instructions = $4, account_name = $5, account_number = $6
+         WHERE code = $7 RETURNING code`,
+        [label, currencies.join(','), enabled, instructions, accountName, accountNumber, code],
+      ),
+    );
+    if (!upd.length) throw new NotFoundException('Payment method not found');
+    return { ok: true };
+  }
+
+  async adminContact(adminId?: string) {
+    await this.requireAdmin(adminId);
+    return this.contactInfo();
+  }
+
+  async adminSaveContact(adminId: string | undefined, body: any) {
+    await this.requireAdmin(adminId);
+    const clean = (v: any, max: number) => String(v ?? '').trim().slice(0, max);
+    const whatsapp = clean(body?.whatsapp, 30).replace(/[^\d+]/g, '');
+    const phone = clean(body?.phone, 30);
+    const email = clean(body?.email, 100);
+    const pairs: [string, string][] = [
+      ['contact_whatsapp', whatsapp],
+      ['contact_phone', phone],
+      ['contact_email', email],
+    ];
+    for (const [k, v] of pairs) {
+      await this.ds.query(
+        `INSERT INTO market_settings (key, value) VALUES ($1, $2)
+         ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`,
+        [k, v],
+      );
+    }
     return { ok: true };
   }
 }
