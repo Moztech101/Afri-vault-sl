@@ -96,13 +96,16 @@ export class CompanyStockService {
     if (already.length) throw new BadRequestException('This receipt is already in company stock');
 
     const rows = await this.repo.query(
-      `SELECT id, crop_type, variety, net_weight_kg, price_per_kg, warehouse_id FROM intake_receipts WHERE id::text = $1`,
+      `SELECT id, crop_type, variety, net_weight_kg, price_per_kg, warehouse_id, unit_size FROM intake_receipts WHERE id::text = $1`,
       [String(receiptId)],
     );
     const r = rows[0];
     if (!r) throw new NotFoundException('Receipt not found');
 
-    const price = Number(dto?.purchasePricePerKg) || Number(r.price_per_kg) || 0;
+    // The price can be given per bag (when the receipt was made in bags) or per kg
+    const size = Number(r.unit_size) || 0;
+    const perBag = Number(dto?.purchasePricePerUnit);
+    const price = size > 0 && perBag > 0 ? perBag / size : Number(dto?.purchasePricePerKg) || Number(r.price_per_kg) || 0;
     const kg = Number(r.net_weight_kg) || 0;
     if (!(kg > 0)) throw new BadRequestException('This receipt has no weight recorded');
     if (!(price > 0)) throw new BadRequestException('Enter the price per kg you are paying the farmer');
