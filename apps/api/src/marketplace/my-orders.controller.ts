@@ -39,13 +39,26 @@ export class MyOrdersController {
          LIMIT 200`,
         [id],
       );
-    } catch {
+    } catch (e1) {
+      console.error('my-orders (full query) failed', e1);
+    }
+    try {
       // payment columns not added yet: still show the orders
-      return this.ds.query(
+      return await this.ds.query(
         `SELECT ${columns} FROM buyer_purchases bp
          WHERE bp.buyer_account_id::text = $1 ORDER BY bp.created_at DESC LIMIT 200`,
         [id],
       );
+    } catch (e2) {
+      console.error('my-orders (second query) failed', e2);
     }
+    // Last resort: only the columns every order has
+    return this.ds.query(
+      `SELECT bp.id, bp.receipt_number, bp.crop_type, bp.variety, bp.quantity_kg, bp.price_per_kg,
+              bp.subtotal, bp.commission_amount, bp.total_paid, bp.status, bp.created_at
+       FROM buyer_purchases bp
+       WHERE bp.buyer_account_id::text = $1 ORDER BY bp.created_at DESC LIMIT 200`,
+      [id],
+    );
   }
 }
