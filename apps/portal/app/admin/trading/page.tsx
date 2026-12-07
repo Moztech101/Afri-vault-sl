@@ -107,7 +107,7 @@ export default function TradingPage() {
 
   const openBuyModal = (r: any) => {
     setBuyModal(r);
-    setBuyPrice(String(n(r.price_per_kg) || ""));
+    setBuyPrice(String(n(r.unit_size) > 0 ? n(r.price_per_unit) || "" : n(r.price_per_kg) || ""));
   };
 
   const handleBuy = async () => {
@@ -117,7 +117,7 @@ export default function TradingPage() {
       const res = await fetch(`${API_URL}/company-stock/purchase`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ receiptId: buyModal.id, purchasePricePerKg: Number(buyPrice) }),
+        body: JSON.stringify(n(buyModal.unit_size) > 0 ? { receiptId: buyModal.id, purchasePricePerUnit: Number(buyPrice) } : { receiptId: buyModal.id, purchasePricePerKg: Number(buyPrice) }),
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok) {
@@ -205,8 +205,8 @@ export default function TradingPage() {
                     <td className="px-4 py-3 font-mono text-xs">{r.receipt_number}</td>
                     <td className="px-4 py-3">{r.farmer_name || "-"}</td>
                     <td className="px-4 py-3">{r.crop_type} {r.variety || ""}</td>
-                    <td className="px-4 py-3">{kgFmt(r.net_weight_kg)}</td>
-                    <td className="px-4 py-3">{r.price_per_kg ? `${money(r.price_per_kg)}/kg` : "-"}</td>
+                    <td className="px-4 py-3">{kgFmt(r.net_weight_kg)}{n(r.units) > 0 && <div className="text-xs text-gray-500">{n(r.units)} {r.unit_label || "bag"}{n(r.units) === 1 ? "" : "s"} × {n(r.unit_size)} kg</div>}</td>
+                    <td className="px-4 py-3">{n(r.units) > 0 ? `${money(r.price_per_unit)}/${r.unit_label || "bag"}` : r.price_per_kg ? `${money(r.price_per_kg)}/kg` : "-"}</td>
                     <td className="px-4 py-3">{r.total_value ? money(r.total_value) : "-"}</td>
                     <td className="px-4 py-3">{r.warehouse_name || "-"}</td>
                     <td className="px-4 py-3">
@@ -227,9 +227,9 @@ export default function TradingPage() {
             <p className="text-sm text-gray-500 mb-4">
               {buyModal.farmer_name || "Farmer"} · {buyModal.crop_type} · {kgFmt(buyModal.net_weight_kg)}
             </p>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Price you pay the farmer (NLe per kg)</label>
+            <label className="block text-sm font-medium text-gray-700 mb-1">Price you pay the farmer (NLe per {n(buyModal.unit_size) > 0 ? (buyModal.unit_label || "bag") : "kg"})</label>
             <input type="number" min="0" step="any" value={buyPrice} onChange={(e) => setBuyPrice(e.target.value)} className="w-full px-3 py-2 border rounded-lg" />
-            <p className="text-xs text-gray-500 mt-2">Total cost: {money(n(buyPrice) * n(buyModal.net_weight_kg))}</p>
+            <p className="text-xs text-gray-500 mt-2">Total cost: {money(n(buyModal.unit_size) > 0 ? n(buyPrice) * n(buyModal.units) : n(buyPrice) * n(buyModal.net_weight_kg))}</p>
             <div className="flex gap-3 mt-5">
               <button onClick={handleBuy} disabled={buying} className="flex-1 bg-blue-600 text-white py-2 rounded-lg font-semibold disabled:opacity-50">
                 {buying ? "Buying..." : "Confirm purchase"}
