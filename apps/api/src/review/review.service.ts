@@ -105,6 +105,7 @@ export class ReviewService {
     return this.ds.query(
       `SELECT r.id, r.receipt_number, r.crop_type, r.variety, r.net_weight_kg, r.price_per_kg, r.total_value,
               r.quality_grade, r.moisture_level, r.notes, r.created_at, r.verify_code,
+              r.units, r.unit_label, r.unit_size, r.price_per_unit,
               CASE WHEN jsonb_typeof(r.crop_images) = 'array' THEN jsonb_array_length(r.crop_images) ELSE 0 END AS photo_count,
               w.warehouse_name
        FROM intake_receipts r
@@ -196,6 +197,7 @@ export class ReviewService {
     const rows = await this.ds.query(
       `SELECT r.receipt_number, r.crop_type, r.variety, r.net_weight_kg, r.price_per_kg, r.total_value,
               r.quality_grade, r.moisture_level, r.created_at, r.verify_code,
+              r.units, r.unit_label, r.unit_size, r.price_per_unit,
               f.full_name AS farmer_name, f.phone AS farmer_phone,
               w.warehouse_name
        FROM intake_receipts r
@@ -274,6 +276,7 @@ export class ReviewService {
     return this.ds.query(
       `SELECT r.id, r.receipt_number, r.crop_type, r.variety, r.net_weight_kg, r.price_per_kg, r.total_value,
               r.quality_grade, r.moisture_level, r.notes, r.created_at, r.verify_code,
+              r.units, r.unit_label, r.unit_size, r.price_per_unit,
               CASE WHEN jsonb_typeof(r.crop_images) = 'array' THEN jsonb_array_length(r.crop_images) ELSE 0 END AS photo_count,
               f.full_name AS farmer_name, f.phone AS farmer_phone,
               w.warehouse_name,
