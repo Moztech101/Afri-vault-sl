@@ -3,15 +3,27 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { nle } from "@/lib/currency";
-import { baseUnit, gradeLabel, gradeNote, plural, sizeText, unitLabel } from "@/lib/units";
+import { baseUnit, gradeLabel, gradeNote, plural, sizeText, unitLabel, waLink } from "@/lib/units";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://agrivault-api-486y.onrender.com";
 const TOKEN_KEY = "agri_buyer_receipts_token";
 const NAME_KEY = "agri_buyer_receipts_name";
+const CART_KEY = "agri_cart";
 
 const n = (v: any) => Number(v) || 0;
 const emptyList: any[] = [];
 const nothing: any = null;
+const emptyConfig: any = { methods: [], contact: { whatsapp: "", phone: "", email: "" } };
+
+const SYMBOL: any = {
+  SLE: "NLe", USD: "$", NGN: "₦", GHS: "GH₵", XOF: "CFA", GMD: "D", LRD: "L$", GNF: "FG", EUR: "€", GBP: "£",
+};
+function fmtCur(code: string, value: number) {
+  if (code === "SLE") return nle(value);
+  const digits = value < 10 ? 2 : value < 1000 ? 1 : 0;
+  const text = value.toLocaleString(undefined, { maximumFractionDigits: digits, minimumFractionDigits: value < 10 ? 2 : 0 });
+  return `${SYMBOL[code] || code} ${text}`;
+}
 
 const EMOJI: any = {
   rice: "🌾", cassava: "🥔", groundnut: "🥜", maize: "🌽", cocoa: "🍫", coffee: "☕",
@@ -34,7 +46,6 @@ const getToken = () => {
   }
 };
 
-// Words for a lot: "20 big bags", "50 kg per bag", "NLe 840 per big bag"
 const labelOf = (lot: any) => unitLabel(lot.crop_type, lot.sell_unit, n(lot.unit_size));
 const countText = (lot: any, count: number) => `${count.toLocaleString()} ${plural(labelOf(lot), count)}`;
 
@@ -67,22 +78,35 @@ export default function MarketplacePage() {
   const [crop, setCrop] = useState("");
   const [sort, setSort] = useState("newest");
   const [buyer, setBuyer] = useState(nothing);
+  const [config, setConfig] = useState(emptyConfig);
+  const [fx, setFx] = useState(nothing);
 
+  // Lot details
   const [selected, setSelected] = useState(nothing);
   const [units, setUnits] = useState(1);
-  const [needPassword, setNeedPassword] = useState(false);
-  const [password, setPassword] = useState("");
-  const [busy, setBusy] = useState(false);
-  const [msg, setMsg] = useState("");
-  const [done, setDone] = useState(nothing);
-
-  // Guest request (no account)
   const [guestOpen, setGuestOpen] = useState(false);
   const [gName, setGName] = useState("");
   const [gPhone, setGPhone] = useState("");
   const [gNote, setGNote] = useState("");
   const [gTrap, setGTrap] = useState(""); // hidden field, only bots fill it
   const [guestDone, setGuestDone] = useState(false);
+
+  // Cart and checkout
+  const [cart, setCart] = useState(emptyList);
+  const [cartReady, setCartReady] = useState(false);
+  const [cartOpen, setCartOpen] = useState(false);
+  const [step, setStep] = useState("cart");
+  const [paymentMethod, setPaymentMethod] = useState("");
+  const [payCurrency, setPayCurrency] = useState("SLE");
+  const [needPassword, setNeedPassword] = useState(false);
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState("");
+
+  // After the order
+  const [done, setDone] = useState(nothing);
+  const [reference, setReference] = useState("");
+  const [refSent, setRefSent] = useState(false);
 
   const load = useCallback(async () => {
     try {
@@ -97,14 +121,86 @@ export default function MarketplacePage() {
     setLoading(false);
   }, []);
 
+  const loadConfig = useCallback(async () => {
+    try {
+      const res = await fetch(`${API_URL}/marketplace/config`, { cache: "no-store" });
+      if (res.ok) {
+        const data = await res.json();
+        setConfig({
+          methods: Array.isArray(data.methods) ? data.methods : [],
+          contact: data.contact || emptyConfig.contact,
+        });
+      }
+    } catch {}
+    try {
+      const res = await fetch(`${API_URL}/fx/rates`, { cache: "no-store" });
+      if (res.ok) setFx(await res.json());
+    } catch {}
+  }, []);
+
   useEffect(() => {
     setBuyer(readBuyer());
+    try {
+      const saved = JSON.parse(localStorage.getItem(CART_KEY) || "[]");
+      if (Array.isArray(saved)) setCart(saved);
+    } catch {}
+    setCartReady(true);
     load();
+    loadConfig();
     const t = setInterval(() => {
       if (document.visibilityState === "visible") load();
     }, 60000);
     return () => clearInterval(t);
-  }, [load]);
+  }, [load, loadConfig]);
+
+  // Remember the cart on this phone
+  useEffect(() => {
+    if (!cartReady) return;
+    try {
+      localStorage.setItem(CART_KEY, JSON.stringify(cart));
+    } catch {}
+  }, [cart, cartReady]);
+
+  // Drop lots that were sold, and keep quantities within what is left
+  useEffect(() => {
+    if (loading || failed) return;
+    const byId: any = {};
+    lots.forEach((l: any) => {
+      byId[l.id] = l;
+    });
+    const next: any[] = [];
+    cart.forEach((c: any) => {
+      const l = byId[c.id];
+      if (!l) return;
+      const max = n(l.units_available);
+      if (max < 1) return;
+      next.push({ id: c.id, units: Math.max(1, Math.min(max, n(c.units))) });
+    });
+    if (JSON.stringify(next) !== JSON.stringify(cart)) setCart(next);
+  }, [lots, loading, failed, cart]);
+
+  // Pick the first way to pay by default
+  const methods: any[] = config.methods;
+  useEffect(() => {
+    if (!methods.length) return;
+    const ok = methods.find((m: any) => m.code === paymentMethod);
+    if (!ok) setPaymentMethod(methods[0].code);
+  }, [methods, paymentMethod]);
+
+  const method = methods.find((m: any) => m.code === paymentMethod) || null;
+  const leone = fx && fx.sle_per_usd ? n(fx.sle_per_usd) : 0;
+  const allowedCurrencies: string[] = method
+    ? method.currencies.filter((c: string) => c === "SLE" || (leone && fx.rates && fx.rates[c]))
+    : ["SLE"];
+
+  useEffect(() => {
+    if (!allowedCurrencies.includes(payCurrency)) setPayCurrency(allowedCurrencies[0] || "SLE");
+  }, [allowedCurrencies, payCurrency]);
+
+  const toCurrency = (nleValue: number, code: string) => {
+    if (code === "SLE" || !leone || !fx || !fx.rates || !fx.rates[code]) return nleValue;
+    return (nleValue / leone) * n(fx.rates[code]);
+  };
 
   const crops = useMemo(() => {
     const seen: any[] = [];
@@ -130,28 +226,65 @@ export default function MarketplacePage() {
     return [...list].sort(by[sort] || by.newest);
   }, [lots, search, crop, sort]);
 
+  const lotById: any = {};
+  lots.forEach((l: any) => {
+    lotById[l.id] = l;
+  });
+  const cartLines = cart
+    .map((c: any) => ({ lot: lotById[c.id], units: n(c.units) }))
+    .filter((x: any) => x.lot);
+  const cartCount = cartLines.reduce((sum: number, x: any) => sum + 1, 0);
+  const cartTotal = cartLines.reduce((sum: number, x: any) => sum + x.units * n(x.lot.list_price_per_unit), 0);
+
   const minFor = (lot: any) => Math.min(Math.max(1, n(lot.min_order_units)), n(lot.units_available));
+  const clampUnits = (lot: any, v: number) =>
+    Math.max(minFor(lot), Math.min(n(lot.units_available), Math.floor(v) || minFor(lot)));
 
   const openLot = (lot: any) => {
     setSelected(lot);
-    setUnits(minFor(lot));
+    const inCart = cart.find((c: any) => c.id === lot.id);
+    setUnits(inCart ? n(inCart.units) : minFor(lot));
     setMsg("");
-    setNeedPassword(false);
-    setPassword("");
     setGuestOpen(false);
     setGuestDone(false);
   };
 
-  const clampUnits = (lot: any, v: number) => Math.max(minFor(lot), Math.min(n(lot.units_available), Math.floor(v) || minFor(lot)));
+  const addToCart = (lot: any, count: number) => {
+    const next = cart.filter((c: any) => c.id !== lot.id);
+    next.push({ id: lot.id, units: clampUnits(lot, count) });
+    setCart(next);
+    setSelected(null);
+  };
 
-  const submitOrder = async (lot: any, token: string, count: number) => {
+  const setLineUnits = (id: string, count: number) => {
+    const lot = lotById[id];
+    if (!lot) return;
+    setCart(cart.map((c: any) => (c.id === id ? { id, units: clampUnits(lot, count) } : c)));
+  };
+
+  const removeLine = (id: string) => setCart(cart.filter((c: any) => c.id !== id));
+
+  const openCart = () => {
+    setStep("cart");
+    setMsg("");
+    setNeedPassword(false);
+    setCartOpen(true);
+  };
+
+  // ----- placing the order -----
+
+  const placeOrder = async (token: string) => {
     setBusy(true);
     setMsg("");
     try {
       const res = await fetch(`${API_URL}/marketplace/orders`, {
         method: "POST",
         headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ stockId: lot.id, units: count }),
+        body: JSON.stringify({
+          items: cartLines.map((x: any) => ({ stockId: x.lot.id, units: x.units })),
+          paymentMethod,
+          currency: payCurrency,
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (res.status === 401) {
@@ -165,7 +298,11 @@ export default function MarketplacePage() {
         load();
       } else {
         setDone(data);
-        setSelected(null);
+        setReference("");
+        setRefSent(false);
+        setCart([]);
+        setCartOpen(false);
+        setStep("cart");
         load();
       }
     } catch {
@@ -174,13 +311,13 @@ export default function MarketplacePage() {
     setBusy(false);
   };
 
-  const startOrder = (lot: any) => {
+  const startCheckout = () => {
     if (!buyer) {
       window.location.href = "/buyer/login";
       return;
     }
     const token = getToken();
-    if (token) submitOrder(lot, token, units);
+    if (token) placeOrder(token);
     else {
       setNeedPassword(true);
       setMsg("");
@@ -189,14 +326,14 @@ export default function MarketplacePage() {
 
   const confirmPassword = async (e: any) => {
     e.preventDefault();
-    if (!selected || !password) return;
+    if (!password) return;
     setBusy(true);
     setMsg("");
     try {
       const res = await fetch(`${API_URL}/review/buyer/session`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ identifier: buyer?.email || buyer?.phone || "", password }),
+        body: JSON.stringify({ identifier: buyer?.phone || buyer?.email || "", password }),
       });
       const data = await res.json().catch(() => null);
       if (!res.ok || !data?.token) {
@@ -210,11 +347,30 @@ export default function MarketplacePage() {
       } catch {}
       setPassword("");
       setNeedPassword(false);
-      await submitOrder(selected, data.token, units);
+      await placeOrder(data.token);
     } catch {
       setMsg("Network error. Please try again.");
       setBusy(false);
     }
+  };
+
+  const sendReference = async () => {
+    if (!done || reference.trim().length < 3) return;
+    setBusy(true);
+    setMsg("");
+    try {
+      const res = await fetch(`${API_URL}/marketplace/orders/reference`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${getToken()}` },
+        body: JSON.stringify({ orderGroup: done.orderGroup, reference }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) setMsg(data?.message || "Could not save the reference.");
+      else setRefSent(true);
+    } catch {
+      setMsg("Network error. Please try again.");
+    }
+    setBusy(false);
   };
 
   const sendGuest = async (e: any) => {
@@ -237,13 +393,22 @@ export default function MarketplacePage() {
     setBusy(false);
   };
 
-  // Compare with the board price, per kg, for bagged goods only
   const vsMarket = (lot: any) => {
     const m = n(lot.market_price);
     if (!m || lot.sell_unit === "batta") return null;
     const pct = ((n(lot.price_per_base) - m) / m) * 100;
     return { pct, m };
   };
+
+  const whatsapp = config.contact && config.contact.whatsapp ? config.contact.whatsapp : "";
+  const chatLink = whatsapp ? waLink(whatsapp, "Hello AgriVault, I have a question about the marketplace.") : "";
+  const doneChat =
+    whatsapp && done
+      ? waLink(
+          whatsapp,
+          `Hello AgriVault, I placed an order (${done.items.map((x: any) => x.receiptNumber).join(", ")}). Total ${fmtCur(done.payCurrency, n(done.payAmount))} by ${done.method.label}.${reference ? ` Payment reference: ${reference}.` : ""}`
+        )
+      : "";
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -253,37 +418,29 @@ export default function MarketplacePage() {
             <span className="text-2xl">🌾</span>
             <span className="font-bold leading-tight">AgriVault<br />Marketplace</span>
           </Link>
-          <nav className="flex items-center gap-4 text-sm">
-            <Link href="/">Home</Link>
+          <nav className="flex items-center gap-3 text-sm">
+            <Link href="/market-prices">Prices</Link>
             {buyer ? (
               <Link href="/buyer/dashboard" className="bg-white text-green-700 px-3 py-1.5 rounded-lg font-semibold">My account</Link>
             ) : (
               <>
-                <Link href="/buyer/login">Buyer Login</Link>
+                <Link href="/buyer/login">Login</Link>
                 <Link href="/buyer/register" className="bg-white text-green-700 px-3 py-1.5 rounded-lg font-semibold">Register</Link>
               </>
             )}
+            <button onClick={openCart} className="relative bg-green-800 px-3 py-1.5 rounded-lg font-semibold">
+              🛒 Cart
+              {cartCount > 0 && (
+                <span className="absolute -top-2 -right-2 bg-amber-400 text-green-900 text-xs rounded-full w-5 h-5 flex items-center justify-center">{cartCount}</span>
+              )}
+            </button>
           </nav>
         </div>
       </header>
 
-      <main className="max-w-6xl mx-auto px-4 py-6">
+      <main className="max-w-6xl mx-auto px-4 py-6 pb-24">
         <h1 className="text-2xl md:text-3xl font-bold text-gray-800">🏬 Available Crops for Sale</h1>
         <p className="text-gray-500 mb-5">Verified, graded, warehouse-stored produce from Sierra Leone farmers. Sold by the bag, with the weight printed on each bag.</p>
-
-        {done && (
-          <div className="bg-green-50 border border-green-200 rounded-xl p-4 mb-5 text-sm text-green-900">
-            <p className="font-bold">✅ Order placed. It is reserved for you.</p>
-            <p className="mt-1">
-              Receipt {done.receiptNumber} · {done.units} {plural(done.unitLabel, done.units)} of {done.crop} ({done.unitSize} {done.baseUnit} each) · total {nle(done.total)}.
-              AgriVault will contact you to arrange payment and pickup. If it is not confirmed within 48 hours it is released.
-            </p>
-            <div className="mt-2 flex gap-4">
-              <Link href="/buyer/dashboard" className="underline font-semibold">View in my account</Link>
-              <button onClick={() => setDone(null)} className="underline">Dismiss</button>
-            </div>
-          </div>
-        )}
 
         <div className="bg-white rounded-xl shadow p-3 mb-4 flex gap-2 flex-wrap">
           <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search crop, variety, place..." className="px-3 py-2 border rounded-lg text-sm flex-1 min-w-[180px]" />
@@ -318,13 +475,19 @@ export default function MarketplacePage() {
           <div className="bg-white rounded-xl shadow p-10 text-center">
             <p className="text-gray-700 font-medium">{lots.length === 0 ? "No crops are listed right now." : "No crops match your search."}</p>
             <p className="text-gray-500 text-sm mt-1">Looking for a specific crop or quantity? Tell us and we will find it for you.</p>
-            <Link href="/inquiry" className="inline-block mt-4 bg-green-600 text-white px-5 py-2 rounded-lg text-sm font-semibold">Send an inquiry</Link>
+            <div className="mt-4 flex gap-2 justify-center flex-wrap">
+              <Link href="/inquiry" className="bg-green-600 text-white px-5 py-2 rounded-lg text-sm font-semibold">Send an inquiry</Link>
+              {chatLink && (
+                <a href={chatLink} target="_blank" rel="noreferrer" className="bg-white border border-green-600 text-green-700 px-5 py-2 rounded-lg text-sm font-semibold">Chat on WhatsApp</a>
+              )}
+            </div>
           </div>
         ) : (
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {shown.map((lot: any) => {
               const cmp = vsMarket(lot);
               const perBase = n(lot.price_per_base);
+              const inCart = cart.find((c: any) => c.id === lot.id);
               return (
                 <div key={lot.id} className="bg-white rounded-xl shadow overflow-hidden flex flex-col">
                   <button onClick={() => openLot(lot)} className="text-left">
@@ -352,7 +515,9 @@ export default function MarketplacePage() {
                     )}
                     <div className="mt-4 flex gap-2">
                       <button onClick={() => openLot(lot)} className="flex-1 border border-green-600 text-green-700 py-2 rounded-lg text-sm font-semibold">Details</button>
-                      <button onClick={() => openLot(lot)} className="flex-1 bg-green-600 text-white py-2 rounded-lg text-sm font-semibold">Buy</button>
+                      <button onClick={() => addToCart(lot, inCart ? n(inCart.units) : minFor(lot))} className="flex-1 bg-green-600 text-white py-2 rounded-lg text-sm font-semibold">
+                        {inCart ? "✓ In cart" : "Add to cart"}
+                      </button>
                     </div>
                   </div>
                 </div>
@@ -362,6 +527,18 @@ export default function MarketplacePage() {
         )}
       </main>
 
+      {chatLink && !selected && !cartOpen && !done && (
+        <a
+          href={chatLink}
+          target="_blank"
+          rel="noreferrer"
+          className="fixed bottom-4 right-4 z-40 bg-green-500 text-white px-4 py-3 rounded-full shadow-lg font-semibold text-sm"
+        >
+          💬 WhatsApp us
+        </a>
+      )}
+
+      {/* ---------- lot details ---------- */}
       {selected && (
         <div className="fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={() => !busy && setSelected(null)}>
           <div className="bg-white w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl max-h-[92vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
@@ -400,7 +577,6 @@ export default function MarketplacePage() {
               <p className="text-sm text-gray-600 mt-3">📍 {selected.warehouse_name || "AgriVault warehouse"}{selected.warehouse_location ? `, ${selected.warehouse_location}` : ""}</p>
               {selected.description && <p className="text-sm text-gray-700 mt-3">{selected.description}</p>}
 
-              {/* How many */}
               <div className="mt-5">
                 <p className="text-sm font-medium text-gray-700 mb-2">
                   How many {plural(labelOf(selected), 2)}?
@@ -430,7 +606,6 @@ export default function MarketplacePage() {
                     <span className="font-bold text-green-800">{nle(units * n(selected.list_price_per_unit))}</span>
                   </div>
                 </div>
-                <p className="text-xs text-gray-400 mt-1">Payment is arranged with AgriVault after you order. Any fee is shown on your receipt.</p>
               </div>
 
               {msg && <p className="text-sm text-red-600 mt-3">{msg}</p>}
@@ -439,14 +614,6 @@ export default function MarketplacePage() {
                 <div className="mt-4 bg-green-50 rounded-xl p-4 text-sm text-green-900">
                   ✅ Thank you. We have your request and will call you on {gPhone}.
                 </div>
-              ) : needPassword ? (
-                <form onSubmit={confirmPassword} className="mt-4 space-y-2">
-                  <p className="text-sm text-gray-600">Confirm your password to place this order{buyer?.companyName ? ` as ${buyer.companyName}` : ""}.</p>
-                  <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} className="w-full px-3 py-2 border rounded-lg" placeholder="Password" autoFocus />
-                  <button disabled={busy || !password} className="w-full bg-green-600 text-white py-3 rounded-xl font-semibold disabled:opacity-50">
-                    {busy ? "Placing order..." : "Confirm and place order"}
-                  </button>
-                </form>
               ) : guestOpen ? (
                 <form onSubmit={sendGuest} className="mt-4 space-y-2">
                   <p className="text-sm text-gray-600">Leave your details and AgriVault will call you to arrange this order. No account needed.</p>
@@ -461,16 +628,204 @@ export default function MarketplacePage() {
                 </form>
               ) : (
                 <div className="mt-4 space-y-2">
-                  <button onClick={() => startOrder(selected)} disabled={busy} className="w-full bg-green-600 text-white py-3 rounded-xl font-semibold disabled:opacity-50">
-                    {busy ? "Placing order..." : buyer ? `Order ${countText(selected, units)}` : "Log in to order"}
+                  <button onClick={() => addToCart(selected, units)} className="w-full bg-green-600 text-white py-3 rounded-xl font-semibold">
+                    🛒 Add {countText(selected, units)} to cart
                   </button>
                   {!buyer && (
                     <button onClick={() => { setGuestOpen(true); setMsg(""); }} className="w-full border border-green-600 text-green-700 py-3 rounded-xl font-semibold">
                       No account? Request a call back
                     </button>
                   )}
+                  {chatLink && (
+                    <a href={waLink(whatsapp, `Hello AgriVault, I am interested in ${selected.crop_type} ${selected.variety || ""} on the marketplace.`)} target="_blank" rel="noreferrer" className="block text-center w-full border py-3 rounded-xl text-sm font-semibold text-gray-700">
+                      💬 Ask us on WhatsApp
+                    </a>
+                  )}
                 </div>
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ---------- cart and checkout ---------- */}
+      {cartOpen && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4" onClick={() => !busy && setCartOpen(false)}>
+          <div className="bg-white w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl max-h-[92vh] overflow-y-auto" onClick={(e) => e.stopPropagation()}>
+            <div className="p-5">
+              <div className="flex justify-between items-center">
+                <h2 className="text-xl font-bold text-gray-800">{step === "cart" ? "🛒 Your cart" : "Checkout"}</h2>
+                <button onClick={() => setCartOpen(false)} className="text-gray-400 text-xl leading-none">✕</button>
+              </div>
+
+              {cartLines.length === 0 ? (
+                <div className="py-10 text-center text-gray-500 text-sm">
+                  Your cart is empty.
+                  <div className="mt-3">
+                    <button onClick={() => setCartOpen(false)} className="text-green-700 underline">Browse crops</button>
+                  </div>
+                </div>
+              ) : (
+                <>
+                  <div className="mt-4 divide-y">
+                    {cartLines.map((x: any) => (
+                      <div key={x.lot.id} className="py-3">
+                        <div className="flex justify-between gap-3">
+                          <div>
+                            <p className="font-semibold text-gray-800 text-sm">{x.lot.crop_type} {x.lot.variety || ""}</p>
+                            <p className="text-xs text-gray-500">{sizeText(x.lot.sell_unit, n(x.lot.unit_size))} per {labelOf(x.lot)} · {nle(x.lot.list_price_per_unit)} each</p>
+                          </div>
+                          <p className="font-bold text-sm text-green-700 whitespace-nowrap">{nle(x.units * n(x.lot.list_price_per_unit))}</p>
+                        </div>
+                        {step === "cart" && (
+                          <div className="flex items-center gap-2 mt-2">
+                            <button onClick={() => setLineUnits(x.lot.id, x.units - 1)} className="w-8 h-8 rounded-lg border">−</button>
+                            <span className="w-10 text-center font-semibold">{x.units}</span>
+                            <button onClick={() => setLineUnits(x.lot.id, x.units + 1)} className="w-8 h-8 rounded-lg border">+</button>
+                            <span className="text-xs text-gray-500">{plural(labelOf(x.lot), x.units)} · {x.units * n(x.lot.unit_size)} {baseUnit(x.lot.sell_unit)}</span>
+                            <button onClick={() => removeLine(x.lot.id)} className="ml-auto text-xs text-red-600 underline">Remove</button>
+                          </div>
+                        )}
+                        {step !== "cart" && (
+                          <p className="text-xs text-gray-500 mt-1">{countText(x.lot, x.units)} · {x.units * n(x.lot.unit_size)} {baseUnit(x.lot.sell_unit)}</p>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+
+                  <div className="bg-green-50 rounded-lg p-3 mt-3 flex justify-between text-sm">
+                    <span>Total</span>
+                    <span className="font-bold text-green-800">{nle(cartTotal)}</span>
+                  </div>
+
+                  {step === "checkout" && (
+                    <div className="mt-4 space-y-3">
+                      <div>
+                        <p className="text-sm font-medium text-gray-700 mb-2">How will you pay?</p>
+                        {methods.length === 0 ? (
+                          <p className="text-xs text-gray-500">AgriVault will tell you how to pay after you order.</p>
+                        ) : (
+                          <div className="space-y-2">
+                            {methods.map((m: any) => (
+                              <label key={m.code} className={`flex items-center gap-3 border rounded-lg px-3 py-2 text-sm cursor-pointer ${paymentMethod === m.code ? "border-green-600 bg-green-50" : ""}`}>
+                                <input type="radio" name="pay" checked={paymentMethod === m.code} onChange={() => setPaymentMethod(m.code)} />
+                                <span className="font-medium">{m.label}</span>
+                              </label>
+                            ))}
+                          </div>
+                        )}
+                      </div>
+
+                      {allowedCurrencies.length > 1 && (
+                        <div>
+                          <p className="text-sm font-medium text-gray-700 mb-2">Pay in</p>
+                          <div className="flex gap-2 flex-wrap">
+                            {allowedCurrencies.map((c: string) => (
+                              <button
+                                key={c}
+                                type="button"
+                                onClick={() => setPayCurrency(c)}
+                                className={`px-3 py-1.5 rounded-full text-sm ${payCurrency === c ? "bg-green-600 text-white" : "bg-white border text-gray-600"}`}
+                              >
+                                {c === "SLE" ? "NLe" : c}
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+                      )}
+
+                      <div className="bg-gray-50 rounded-lg p-3 text-sm">
+                        <div className="flex justify-between">
+                          <span>You pay</span>
+                          <span className="font-bold text-gray-800">{fmtCur(payCurrency, toCurrency(cartTotal, payCurrency))}</span>
+                        </div>
+                        {payCurrency !== "SLE" && (
+                          <p className="text-xs text-gray-500 mt-1">About {nle(cartTotal)}. The exact amount is fixed when you place the order.</p>
+                        )}
+                      </div>
+                      <p className="text-xs text-gray-500">Your lots are held for you for 48 hours. Pay within that time or they are released.</p>
+                    </div>
+                  )}
+
+                  {msg && <p className="text-sm text-red-600 mt-3">{msg}</p>}
+
+                  {needPassword ? (
+                    <form onSubmit={confirmPassword} className="mt-4 space-y-2">
+                      <p className="text-sm text-gray-600">Confirm your password to place this order{buyer?.companyName ? ` as ${buyer.companyName}` : ""}.</p>
+                      <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} className="w-full px-3 py-2 border rounded-lg" placeholder="Password" autoFocus />
+                      <button disabled={busy || !password} className="w-full bg-green-600 text-white py-3 rounded-xl font-semibold disabled:opacity-50">
+                        {busy ? "Placing order..." : "Confirm and place order"}
+                      </button>
+                    </form>
+                  ) : step === "cart" ? (
+                    <button onClick={() => { setStep("checkout"); setMsg(""); }} className="w-full mt-4 bg-green-600 text-white py-3 rounded-xl font-semibold">
+                      Continue to checkout
+                    </button>
+                  ) : (
+                    <div className="mt-4 space-y-2">
+                      <button onClick={startCheckout} disabled={busy} className="w-full bg-green-600 text-white py-3 rounded-xl font-semibold disabled:opacity-50">
+                        {busy ? "Placing order..." : buyer ? "Place order" : "Log in to place your order"}
+                      </button>
+                      <button onClick={() => setStep("cart")} className="w-full text-sm text-gray-500 underline">Back to cart</button>
+                    </div>
+                  )}
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ---------- order placed: how to pay ---------- */}
+      {done && (
+        <div className="fixed inset-0 bg-black/50 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4">
+          <div className="bg-white w-full sm:max-w-lg rounded-t-2xl sm:rounded-2xl max-h-[92vh] overflow-y-auto p-5">
+            <p className="text-xl font-bold text-green-800">✅ Order placed</p>
+            <p className="text-sm text-gray-600 mt-1">Your lots are reserved for 48 hours. Complete the payment below.</p>
+
+            <div className="mt-4 divide-y border rounded-lg">
+              {done.items.map((x: any) => (
+                <div key={x.receiptNumber} className="px-3 py-2 text-sm flex justify-between gap-3">
+                  <span>{x.units} {plural(x.unitLabel, x.units)} {x.crop} <span className="text-xs text-gray-400">({x.unitSize} {x.baseUnit} each)</span></span>
+                  <span className="font-medium whitespace-nowrap">{nle(x.total)}</span>
+                </div>
+              ))}
+            </div>
+
+            <div className="bg-green-50 rounded-xl p-4 mt-4">
+              <p className="text-xs text-green-700">Amount to pay</p>
+              <p className="text-2xl font-bold text-green-900">{fmtCur(done.payCurrency, n(done.payAmount))}</p>
+              {done.payCurrency !== "SLE" && <p className="text-xs text-green-700">Same as {nle(done.total)}</p>}
+              <p className="text-sm font-semibold text-gray-800 mt-3">Pay by {done.method.label}</p>
+              {done.method.accountName && <p className="text-sm text-gray-700">Name: {done.method.accountName}</p>}
+              {done.method.accountNumber && <p className="text-lg font-bold text-gray-900 tracking-wide">{done.method.accountNumber}</p>}
+              {done.method.instructions && <p className="text-sm text-gray-700 mt-2 whitespace-pre-line">{done.method.instructions}</p>}
+              <p className="text-xs text-gray-500 mt-2">Order reference: {done.items.map((x: any) => x.receiptNumber).join(", ")}</p>
+            </div>
+
+            {done.method.kind !== "cash" && (
+              <div className="mt-4">
+                <p className="text-sm font-medium text-gray-700 mb-1">Already paid? Enter your payment reference</p>
+                {refSent ? (
+                  <p className="text-sm text-green-700">✅ Saved. AgriVault will confirm your payment shortly.</p>
+                ) : (
+                  <div className="flex gap-2">
+                    <input value={reference} onChange={(e) => setReference(e.target.value)} className="flex-1 px-3 py-2 border rounded-lg text-sm" placeholder="e.g. mobile money transaction ID" />
+                    <button onClick={sendReference} disabled={busy || reference.trim().length < 3} className="bg-green-600 text-white px-4 rounded-lg text-sm disabled:opacity-50">Send</button>
+                  </div>
+                )}
+                {msg && <p className="text-sm text-red-600 mt-2">{msg}</p>}
+              </div>
+            )}
+
+            <div className="mt-4 space-y-2">
+              {doneChat && (
+                <a href={doneChat} target="_blank" rel="noreferrer" className="block text-center w-full bg-green-500 text-white py-3 rounded-xl font-semibold">
+                  💬 Message AgriVault on WhatsApp
+                </a>
+              )}
+              <Link href="/buyer/dashboard" className="block text-center w-full border border-green-600 text-green-700 py-3 rounded-xl font-semibold">View my orders</Link>
+              <button onClick={() => setDone(null)} className="w-full text-sm text-gray-500 underline">Close</button>
             </div>
           </div>
         </div>
