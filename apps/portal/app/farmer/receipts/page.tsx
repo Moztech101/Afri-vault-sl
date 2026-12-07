@@ -13,6 +13,8 @@ const TOKEN_KEY = "agri_farmer_token";
 const fmtNum = (n: any) => (n == null || n === "" ? "-" : Number(n).toLocaleString());
 const fmtDate = (d: any) => (d ? new Date(d).toLocaleDateString() : "-");
 
+const bagText = (r: any) => (r && Number(r.units) > 0 ? `${Number(r.units)} ${r.unit_label || "bag"}${Number(r.units) === 1 ? "" : "s"} × ${Number(r.unit_size)} kg` : "");
+
 export default function FarmerReceipts() {
   const router = useRouter();
   const [farmer, setFarmer] = useState<any>(null);
@@ -190,7 +192,7 @@ export default function FarmerReceipts() {
                 <div className="flex justify-between items-start gap-2">
                   <div>
                     <p className="font-bold text-gray-800">{r.crop_type ?? "Crop"}{r.variety ? ` (${r.variety})` : ""}</p>
-                    <p className="text-xs text-gray-500 mt-0.5">{fmtNum(r.net_weight_kg)} kg · {fmtDate(r.created_at)}</p>
+                    <p className="text-xs text-gray-500 mt-0.5">{bagText(r) ? `${bagText(r)} = ` : ""}{fmtNum(r.net_weight_kg)} kg · {fmtDate(r.created_at)}</p>
                   </div>
                   <div className="text-right">
                     <p className="font-bold text-green-700 text-sm">{nle(r.total_value)}</p>
@@ -203,7 +205,7 @@ export default function FarmerReceipts() {
                 <div className="border-t p-4 bg-gray-50 space-y-4">
                   <div className="text-sm space-y-1.5">
                     <p className="font-mono text-xs text-gray-500">{r.receipt_number}</p>
-                    <p><span className="text-gray-500">Price per kg:</span> {nle(r.price_per_kg)}</p>
+                    <p><span className="text-gray-500">{Number(r.units) > 0 ? `Price per ${r.unit_label || "bag"}:` : "Price per kg:"}</span> {Number(r.units) > 0 ? nle(r.price_per_unit) : nle(r.price_per_kg)}</p>
                     <p><span className="text-gray-500">Grade:</span> {r.quality_grade ?? "-"}</p>
                     <p><span className="text-gray-500">Moisture:</span> {r.moisture_level ? `${r.moisture_level}%` : "-"}</p>
                     <p><span className="text-gray-500">Warehouse:</span> {r.warehouse_name ?? "-"}</p>
