@@ -158,8 +158,18 @@ export default function VerifyReceipt() {
                   <Row label="Farmer" value={data.farmer_name} />
                   <Row label="Farmer phone" value={data.farmer_phone} />
                   <Row label="Crop" value={`${data.crop_type ?? "-"}${data.variety ? ` (${data.variety})` : ""}`} />
-                  <Row label="Net weight" value={`${fmtNum(data.net_weight_kg)} kg`} />
-                  <Row label="Price per kg" value={nle(data.price_per_kg)} />
+                  {n(data.units) > 0 ? (
+                    <>
+                      <Row label="Quantity" value={`${n(data.units)} ${data.unit_label || "bag"}${n(data.units) === 1 ? "" : "s"} × ${n(data.unit_size)} kg`} />
+                      <Row label="Net weight" value={`${fmtNum(data.net_weight_kg)} kg`} />
+                      <Row label={`Price per ${data.unit_label || "bag"}`} value={nle(data.price_per_unit)} />
+                    </>
+                  ) : (
+                    <>
+                      <Row label="Net weight" value={`${fmtNum(data.net_weight_kg)} kg`} />
+                      <Row label="Price per kg" value={nle(data.price_per_kg)} />
+                    </>
+                  )}
                   <Row label="Total value" value={nle(data.total_value)} />
                   <Row label="Quality grade" value={data.quality_grade} />
                   <Row label="Moisture" value={data.moisture_level ? `${data.moisture_level}%` : "-"} />
