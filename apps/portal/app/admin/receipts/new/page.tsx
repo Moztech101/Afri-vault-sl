@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { nle } from "@/lib/currency";
+import { presetsFor, plural } from "@/lib/units";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://agrivault-api-486y.onrender.com";
 
@@ -17,7 +18,11 @@ const emptyForm = {
   cropType: "Rice",
   variety: "",
   qualityGrade: "A",
+  mode: "bag",
+  bagSize: "50",
+  bagLabel: "big bag",
   bagsCount: "",
+  pricePerBag: "",
   grossWeightKg: "",
   tareWeightKg: "",
   moistureLevel: "",
@@ -64,8 +69,17 @@ export default function NewReceipt() {
     return farmers.filter((f: any) => `${farmerName(f)} ${f.phone || ""}`.toLowerCase().includes(q));
   }, [farmers, search]);
 
-  const netWeight = Math.max(0, n(form.grossWeightKg) - n(form.tareWeightKg));
-  const total = netWeight * n(form.pricePerKg);
+  const byBag = form.mode === "bag";
+  const netWeight = byBag ? n(form.bagsCount) * n(form.bagSize) : Math.max(0, n(form.grossWeightKg) - n(form.tareWeightKg));
+  const total = byBag ? n(form.bagsCount) * n(form.pricePerBag) : netWeight * n(form.pricePerKg);
+  const presets = presetsFor(form.cropType);
+
+  const pickCrop = (crop: string) => {
+    const p = presetsFor(crop)[0];
+    const label = p ? String(p.label).split(" · ")[0].toLowerCase() : "bag";
+    setForm({ ...form, cropType: crop, bagSize: p ? String(p.size) : "50", bagLabel: label });
+  };
+  const pickPreset = (p: any) => setForm({ ...form, bagSize: String(p.size), bagLabel: String(p.label).split(" · ")[0].toLowerCase() });
 
   const set = (key: string, value: any) => setForm({ ...form, [key]: value });
 
@@ -73,8 +87,14 @@ export default function NewReceipt() {
     e.preventDefault();
     setError("");
     if (!form.farmerId) return setError("Choose a farmer.");
-    if (!(netWeight > 0)) return setError("Enter the weight. Net weight must be more than zero.");
-    if (!(n(form.pricePerKg) > 0)) return setError("Enter the price per kg.");
+    if (byBag) {
+      if (!(n(form.bagsCount) > 0)) return setError("Enter the number of bags.");
+      if (!(n(form.bagSize) > 0)) return setError("Enter how many kg are in one bag.");
+      if (!(n(form.pricePerBag) > 0)) return setError("Enter the price of one bag.");
+    } else {
+      if (!(netWeight > 0)) return setError("Enter the weight. Net weight must be more than zero.");
+      if (!(n(form.pricePerKg) > 0)) return setError("Enter the price per kg.");
+    }
 
     setSaving(true);
     try {
@@ -88,9 +108,10 @@ export default function NewReceipt() {
           variety: form.variety,
           qualityGrade: form.qualityGrade,
           moistureLevel: form.moistureLevel,
-          netWeightKg: netWeight,
-          pricePerKg: n(form.pricePerKg),
-          notes: [form.bagsCount ? `${form.bagsCount} bags` : "", form.notes].filter(Boolean).join(". "),
+          ...(byBag
+            ? { units: n(form.bagsCount), unitSize: n(form.bagSize), unitLabel: form.bagLabel, pricePerUnit: n(form.pricePerBag) }
+            : { netWeightKg: netWeight, pricePerKg: n(form.pricePerKg) }),
+          notes: form.notes,
         }),
       });
       const data = await res.json().catch(() => null);
@@ -113,7 +134,7 @@ export default function NewReceipt() {
           <h1 className="text-xl font-bold text-green-800">Receipt created</h1>
           <p className="font-mono text-sm text-gray-700 mt-1">{created.receipt_number}</p>
           <p className="text-sm text-gray-600 mt-3">
-            {created.crop_type} · {n(created.net_weight_kg).toLocaleString()} kg · {nle(created.total_value)}
+            {created.crop_type} · {n(created.units) > 0 ? `${n(created.units)} ${created.unit_label || "bag"}${n(created.units) === 1 ? "" : "s"} × ${n(created.unit_size)} kg = ` : ""}{n(created.net_weight_kg).toLocaleString()} kg · {nle(created.total_value)}
           </p>
           <ul className="text-sm text-gray-700 mt-4 space-y-1">
             <li>✓ The farmer can see it in their portal.</li>
@@ -172,7 +193,7 @@ export default function NewReceipt() {
 
           <div>
             <label className={label}>Crop</label>
-            <select value={form.cropType} onChange={(e) => set("cropType", e.target.value)} className={input}>
+            <select value={form.cropType} onChange={(e) => pickCrop(e.target.value)} className={input}>
               {CROPS.map((c) => (
                 <option key={c} value={c}>{c}</option>
               ))}
@@ -198,25 +219,58 @@ export default function NewReceipt() {
             <input type="number" min="0" max="100" step="any" value={form.moistureLevel} onChange={(e) => set("moistureLevel", e.target.value)} className={input} />
           </div>
 
-          <div>
-            <label className={label}>Number of bags (optional)</label>
-            <input type="number" min="0" value={form.bagsCount} onChange={(e) => set("bagsCount", e.target.value)} className={input} />
+          <div className="md:col-span-2">
+            <label className={label}>How was it delivered?</label>
+            <div className="flex gap-2">
+              <button type="button" onClick={() => set("mode", "bag")} className={`px-4 py-2 rounded-lg text-sm ${byBag ? "bg-green-600 text-white" : "bg-white border text-gray-600"}`}>In bags</button>
+              <button type="button" onClick={() => set("mode", "kg")} className={`px-4 py-2 rounded-lg text-sm ${!byBag ? "bg-green-600 text-white" : "bg-white border text-gray-600"}`}>Loose, by kg</button>
+            </div>
           </div>
 
-          <div>
-            <label className={label}>Price per kg (NLe)</label>
-            <input type="number" min="0" step="any" value={form.pricePerKg} onChange={(e) => set("pricePerKg", e.target.value)} className={input} required />
-          </div>
+          {byBag ? (
+            <>
+              <div className="md:col-span-2">
+                <label className={label}>Bag size</label>
+                <div className="flex gap-2 flex-wrap mb-2">
+                  {presets.map((p: any) => (
+                    <button key={p.label} type="button" onClick={() => pickPreset(p)} className={`px-3 py-1.5 rounded-full text-sm ${n(form.bagSize) === p.size ? "bg-green-600 text-white" : "bg-white border text-gray-600"}`}>
+                      {p.label}
+                    </button>
+                  ))}
+                </div>
+                <div className="flex items-center gap-2 text-sm text-gray-600">
+                  Or type the kg in one bag:
+                  <input type="number" min="0" step="any" value={form.bagSize} onChange={(e) => set("bagSize", e.target.value)} className="w-24 px-3 py-2 border border-gray-200 rounded-lg" />
+                  kg
+                </div>
+              </div>
 
-          <div>
-            <label className={label}>Gross weight (kg)</label>
-            <input type="number" min="0" step="any" value={form.grossWeightKg} onChange={(e) => set("grossWeightKg", e.target.value)} className={input} required />
-          </div>
+              <div>
+                <label className={label}>Number of {plural(form.bagLabel, 2)}</label>
+                <input type="number" min="0" step="1" value={form.bagsCount} onChange={(e) => set("bagsCount", e.target.value)} className={input} required />
+              </div>
 
-          <div>
-            <label className={label}>Tare / bag weight (kg)</label>
-            <input type="number" min="0" step="any" value={form.tareWeightKg} onChange={(e) => set("tareWeightKg", e.target.value)} className={input} />
-          </div>
+              <div>
+                <label className={label}>Price per {form.bagLabel} (NLe)</label>
+                <input type="number" min="0" step="any" value={form.pricePerBag} onChange={(e) => set("pricePerBag", e.target.value)} className={input} required />
+              </div>
+            </>
+          ) : (
+            <>
+              <div>
+                <label className={label}>Gross weight (kg)</label>
+                <input type="number" min="0" step="any" value={form.grossWeightKg} onChange={(e) => set("grossWeightKg", e.target.value)} className={input} required />
+              </div>
+              <div>
+                <label className={label}>Tare / container weight (kg)</label>
+                <input type="number" min="0" step="any" value={form.tareWeightKg} onChange={(e) => set("tareWeightKg", e.target.value)} className={input} />
+              </div>
+              <div>
+                <label className={label}>Price per kg (NLe)</label>
+                <input type="number" min="0" step="any" value={form.pricePerKg} onChange={(e) => set("pricePerKg", e.target.value)} className={input} required />
+              </div>
+            </>
+          )}
         </div>
 
         <div>
@@ -225,7 +279,7 @@ export default function NewReceipt() {
         </div>
 
         <div className="bg-green-50 rounded-xl p-4 text-sm grid grid-cols-2 gap-2">
-          <span className="text-gray-600">Net weight</span>
+          <span className="text-gray-600">{byBag && n(form.bagsCount) > 0 ? `${n(form.bagsCount)} ${plural(form.bagLabel, n(form.bagsCount))} × ${n(form.bagSize)} kg = total weight` : "Net weight"}</span>
           <span className="font-bold text-right">{netWeight.toLocaleString()} kg</span>
           <span className="text-gray-600">Value to the farmer</span>
           <span className="font-bold text-right text-green-800">{nle(total)}</span>
