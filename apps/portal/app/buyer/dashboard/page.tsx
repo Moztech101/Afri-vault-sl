@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import Link from "next/link";
 import ReceiptQR from "@/app/_components/ReceiptQR";
 import { nle } from "@/lib/currency";
-import { plural } from "@/lib/units";
+import { plural, waLink } from "@/lib/units";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://agrivault-api-486y.onrender.com";
 const HOLD_HOURS = 48;
@@ -13,6 +13,9 @@ const HOLD_HOURS = 48;
 const emptyList: any[] = [];
 const nothing: any = null;
 const n = (v: any) => Number(v) || 0;
+const SYMBOL: any = { SLE: "NLe", USD: "$", NGN: "₦", GHS: "GH₵", XOF: "CFA", GMD: "D", LRD: "L$", GNF: "FG", EUR: "€", GBP: "£" };
+const money = (code: string, v: any) =>
+  !code || code === "SLE" ? nle(v) : `${SYMBOL[code] || code} ${n(v).toLocaleString(undefined, { maximumFractionDigits: 2 })}`;
 
 // "20 big bags × 50 kg" for bagged orders, "1,000 kg" for older orders
 function quantityText(p: any) {
@@ -43,6 +46,10 @@ export default function BuyerDashboard() {
   const [purchases, setPurchases] = useState(emptyList);
   const [loading, setLoading] = useState(true);
   const [openQr, setOpenQr] = useState(nothing);
+  const [loadError, setLoadError] = useState("");
+  const [whatsapp, setWhatsapp] = useState("");
+  const [refs, setRefs] = useState(nothing);
+  const [refMsg, setRefMsg] = useState(nothing);
 
   useEffect(() => {
     const stored = localStorage.getItem("agri_buyer");
@@ -62,7 +69,36 @@ export default function BuyerDashboard() {
     }
     setBuyer(b);
     fetchPurchases(b.id);
+    fetch(`${API_URL}/marketplace/config`, { cache: "no-store" })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((c) => {
+        if (c && c.contact && c.contact.whatsapp) setWhatsapp(c.contact.whatsapp);
+      })
+      .catch(() => {});
   }, [router]);
+
+  const sendRef = async (group: string) => {
+    const value = refs && refs[group] ? String(refs[group]).trim() : "";
+    if (value.length < 3) return;
+    setRefMsg(null);
+    try {
+      const token = localStorage.getItem("agri_buyer_receipts_token") || "";
+      const res = await fetch(`${API_URL}/marketplace/orders/reference`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
+        body: JSON.stringify({ orderGroup: group, reference: value }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.status === 401) setRefMsg({ group, ok: false, text: "Please open the marketplace and place or confirm an order once to sign in, then try again." });
+      else if (!res.ok) setRefMsg({ group, ok: false, text: data.message || "Could not save the reference." });
+      else {
+        setRefMsg({ group, ok: true, text: "Saved. AgriVault will confirm your payment shortly." });
+        if (buyer) fetchPurchases(buyer.id);
+      }
+    } catch {
+      setRefMsg({ group, ok: false, text: "Network error. Please try again." });
+    }
+  };
 
   const fetchPurchases = async (buyerId: string) => {
     const merged: any[] = [];
@@ -81,8 +117,9 @@ export default function BuyerDashboard() {
     try {
       const res = await fetch(`${API_URL}/marketplace/my-orders/${buyerId}`, { cache: "no-store" });
       if (res.ok) add(await res.json());
+      else setLoadError("Could not load your marketplace orders (error " + res.status + "). Tap Refresh, or tell AgriVault.");
     } catch (e) {
-      console.error(e);
+      setLoadError("Could not reach the server. It may be waking up. Tap Refresh in a few seconds.");
     }
     // Older purchases, if the older endpoint still has any
     try {
@@ -120,6 +157,14 @@ export default function BuyerDashboard() {
   const waiting = purchases.filter((p: any) => p.status === "pending");
   const totalSpent = paid.reduce((sum: number, p: any) => sum + n(p.total_paid), 0);
   const waitingTotal = waiting.reduce((sum: number, p: any) => sum + n(p.total_paid), 0);
+  const isFirstOfGroup = (p: any) => {
+    const first = purchases.find((x: any) => x.order_group === p.order_group && x.status === "pending");
+    return !!first && first.id === p.id;
+  };
+  const groupPay = (g: string) =>
+    purchases.filter((x: any) => x.order_group === g && x.status === "pending").reduce((sum: number, x: any) => sum + n(x.pay_amount), 0);
+  const groupReceipts = (g: string) =>
+    purchases.filter((x: any) => x.order_group === g).map((x: any) => x.receipt_number).join(", ");
 
   return (
     <div className="min-h-screen bg-gray-50">
@@ -142,12 +187,19 @@ export default function BuyerDashboard() {
           <p className="text-gray-500 text-sm">{buyer.contactPerson} • {buyer.phone}</p>
         </div>
 
+        {loadError && (
+          <div className="bg-red-50 border border-red-200 text-red-700 rounded-xl p-3 text-sm flex justify-between items-center gap-3">
+            <span>{loadError}</span>
+            <button onClick={() => { setLoadError(""); fetchPurchases(buyer.id); }} className="bg-red-600 text-white px-3 py-1 rounded-lg text-xs whitespace-nowrap">Refresh</button>
+          </div>
+        )}
+
         {waiting.length > 0 && (
           <div className="bg-yellow-50 border border-yellow-200 rounded-xl p-4 text-sm text-yellow-900">
             <p className="font-bold">
               ⏳ {waiting.length} order{waiting.length === 1 ? "" : "s"} waiting for payment ({nle(waitingTotal)})
             </p>
-            <p className="mt-1">AgriVault will contact you to arrange payment and pickup. Unpaid orders are released after {HOLD_HOURS} hours.</p>
+            <p className="mt-1">Pay using the details under each order, then send your payment reference. Unpaid orders are released after {HOLD_HOURS} hours.</p>
           </div>
         )}
 
@@ -212,6 +264,45 @@ export default function BuyerDashboard() {
 
                     {isWaiting && (
                       <p className="mt-2 text-xs text-yellow-800">Held for you until {heldUntil(p)}.</p>
+                    )}
+
+                    {isWaiting && p.order_group && isFirstOfGroup(p) && (
+                      <div className="mt-3 bg-yellow-50 border border-yellow-200 rounded-lg p-3 text-xs text-gray-700 space-y-1">
+                        <p className="font-semibold text-gray-800">How to pay for this order</p>
+                        {p.pay_currency && n(groupPay(p.order_group)) > 0 && (
+                          <p>Amount: <b>{money(p.pay_currency, groupPay(p.order_group))}</b></p>
+                        )}
+                        <p>Method: <b>{p.payment_method_label || p.payment_method || "AgriVault will tell you"}</b></p>
+                        {p.payment_account_name && <p>Name: {p.payment_account_name}</p>}
+                        {p.payment_account_number && <p className="text-base font-bold text-gray-900">{p.payment_account_number}</p>}
+                        {p.payment_instructions && <p className="whitespace-pre-line">{p.payment_instructions}</p>}
+                        {p.payment_reference ? (
+                          <p className="text-green-700">Your reference: {p.payment_reference}. Waiting for AgriVault to confirm.</p>
+                        ) : (
+                          <div className="flex gap-2 pt-1">
+                            <input
+                              value={refs && refs[p.order_group] ? refs[p.order_group] : ""}
+                              onChange={(e) => setRefs({ ...(refs || {}), [p.order_group]: e.target.value })}
+                              placeholder="Payment reference after you pay"
+                              className="flex-1 px-2 py-1.5 border rounded-lg text-xs"
+                            />
+                            <button onClick={() => sendRef(p.order_group)} className="bg-green-600 text-white px-3 rounded-lg text-xs">Send</button>
+                          </div>
+                        )}
+                        {refMsg && refMsg.group === p.order_group && (
+                          <p className={refMsg.ok ? "text-green-700" : "text-red-600"}>{refMsg.text}</p>
+                        )}
+                        {whatsapp && (
+                          <a
+                            href={waLink(whatsapp, `Hello AgriVault, about my order ${groupReceipts(p.order_group)}.`)}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-block bg-green-500 text-white px-3 py-1.5 rounded-lg mt-1"
+                          >
+                            💬 Message us on WhatsApp
+                          </a>
+                        )}
+                      </div>
                     )}
 
                     <div className="mt-3">
