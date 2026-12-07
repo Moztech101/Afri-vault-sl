@@ -8,6 +8,17 @@ import { feeRate } from '../storage-fees/fee-rate';
 export class IntakeReceiptsService {
   constructor(@InjectRepository(IntakeReceipt) private readonly repo: Repository<IntakeReceipt>) {}
 
+  private bagColumns = false;
+  // Receipts can be priced per bag. These columns are added once, safely, if they are missing.
+  private async ensureBagColumns() {
+    if (this.bagColumns) return;
+    await this.repo.query(`ALTER TABLE intake_receipts ADD COLUMN IF NOT EXISTS units numeric`);
+    await this.repo.query(`ALTER TABLE intake_receipts ADD COLUMN IF NOT EXISTS unit_label varchar`);
+    await this.repo.query(`ALTER TABLE intake_receipts ADD COLUMN IF NOT EXISTS unit_size numeric`);
+    await this.repo.query(`ALTER TABLE intake_receipts ADD COLUMN IF NOT EXISTS price_per_unit numeric`);
+    this.bagColumns = true;
+  }
+
   async findAll() {
     return this.repo.query(`
       SELECT ir.*, f.full_name as farmer_name, f.phone as farmer_phone, w.warehouse_name as warehouse_name
@@ -20,9 +31,11 @@ export class IntakeReceiptsService {
 
   // Receipts the company has not bought into stock yet (these are the ones Trading offers to buy)
   async findUnstocked() {
+    await this.ensureBagColumns();
     return this.repo.query(`
       SELECT ir.id, ir.receipt_number, ir.crop_type, ir.variety, ir.net_weight_kg, ir.price_per_kg,
              ir.total_value, ir.warehouse_id, ir.created_at,
+             ir.units, ir.unit_label, ir.unit_size, ir.price_per_unit,
              f.full_name AS farmer_name, f.phone AS farmer_phone, w.warehouse_name AS warehouse_name
       FROM intake_receipts ir
       LEFT JOIN farmers f ON ir.farmer_id::text = f.id::text
@@ -96,8 +109,13 @@ export class IntakeReceiptsService {
     const cropType = dto.cropType ?? dto.crop_type;
     const gross = Number(dto.grossWeightKg);
     const tare = Number(dto.tareWeightKg) || 0;
-    const weight = Number(dto.netWeightKg) || (gross > 0 ? gross - tare : 0);
-    const price = Number(dto.pricePerKg ?? dto.price_per_kg);
+    // Priced per bag: the number of bags, the size of one bag and the price of one bag
+    const units = Number(dto.units);
+    const unitSize = Number(dto.unitSize ?? dto.unit_size);
+    const pricePerUnit = Number(dto.pricePerUnit ?? dto.price_per_unit);
+    const byBag = units > 0 && unitSize > 0 && pricePerUnit > 0;
+    const weight = byBag ? units * unitSize : Number(dto.netWeightKg) || (gross > 0 ? gross - tare : 0);
+    const price = byBag ? pricePerUnit / unitSize : Number(dto.pricePerKg ?? dto.price_per_kg);
     const grade = dto.qualityGrade ?? dto.grade ?? null;
     const moisture = dto.moistureLevel ?? dto.moistureContent ?? null;
     const notes = dto.notes ?? dto.qualityNotes ?? null;
@@ -110,14 +128,17 @@ export class IntakeReceiptsService {
     if (!farmer.length) throw new BadRequestException('That farmer is not registered on the server yet. Sync the agent app first.');
 
     const receiptNumber = 'AGR-' + Date.now() + '-' + Math.floor(Math.random() * 1000);
-    const totalValue = weight && price ? weight * price : null;
+    const totalValue = byBag ? Math.round(units * pricePerUnit * 100) / 100 : weight && price ? weight * price : null;
+    if (byBag) await this.ensureBagColumns();
 
+    await this.ensureBagColumns();
     try {
       const result = await this.repo.query(
         `INSERT INTO intake_receipts
          (receipt_number, farmer_id, crop_type, variety, net_weight_kg, price_per_kg, total_value,
-          warehouse_id, crop_images, quality_grade, moisture_level, notes, created_by, client_ref)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14) RETURNING *`,
+          warehouse_id, crop_images, quality_grade, moisture_level, notes, created_by, client_ref,
+          units, unit_label, unit_size, price_per_unit)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18) RETURNING *`,
         [
           receiptNumber,
           String(farmerId),
@@ -133,6 +154,10 @@ export class IntakeReceiptsService {
           notes,
           dto.createdBy || null,
           clientRef,
+          byBag ? units : null,
+          byBag ? String(dto.unitLabel || dto.unit_label || 'bag').slice(0, 40) : null,
+          byBag ? unitSize : null,
+          byBag ? pricePerUnit : null,
         ],
       );
       await this.ensureStorageFee(result[0]);
