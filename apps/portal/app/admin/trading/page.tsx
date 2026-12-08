@@ -14,6 +14,7 @@ const pick = (o: any, ...keys: string[]) => {
 };
 const n = (v: any) => Number(v) || 0;
 const money = (v: any) => nle(v);
+const volFmt = (v: any, label?: any) => `${n(v).toLocaleString(undefined, { maximumFractionDigits: 1 })} ${/batta/i.test(String(label || "")) ? "L" : "kg"}`;
 const kgFmt = (v: any) => `${n(v).toLocaleString(undefined, { maximumFractionDigits: 1 })} kg`;
 
 async function getJson(url: string): Promise<{ ok: boolean; data: any }> {
@@ -111,7 +112,7 @@ export default function TradingPage() {
   };
 
   const handleBuy = async () => {
-    if (!buyModal || !(n(buyPrice) > 0)) return alert("Enter the price per kg you are paying the farmer.");
+    if (!buyModal || !(n(buyPrice) > 0)) return alert("Enter the price per bag (or batta) you are paying the farmer.");
     setBuying(true);
     try {
       const res = await fetch(`${API_URL}/company-stock/purchase`, {
@@ -205,7 +206,7 @@ export default function TradingPage() {
                     <td className="px-4 py-3 font-mono text-xs">{r.receipt_number}</td>
                     <td className="px-4 py-3">{r.farmer_name || "-"}</td>
                     <td className="px-4 py-3">{r.crop_type} {r.variety || ""}</td>
-                    <td className="px-4 py-3">{kgFmt(r.net_weight_kg)}{n(r.units) > 0 && <div className="text-xs text-gray-500">{n(r.units)} {r.unit_label || "bag"}{n(r.units) === 1 ? "" : "s"} × {n(r.unit_size)} kg</div>}</td>
+                    <td className="px-4 py-3">{volFmt(r.net_weight_kg, r.unit_label)}{n(r.units) > 0 && <div className="text-xs text-gray-500">{n(r.units)} {r.unit_label || "bag"}{n(r.units) === 1 ? "" : "s"} × {n(r.unit_size)} kg</div>}</td>
                     <td className="px-4 py-3">{n(r.units) > 0 ? `${money(r.price_per_unit)}/${r.unit_label || "bag"}` : r.price_per_kg ? `${money(r.price_per_kg)}/kg` : "-"}</td>
                     <td className="px-4 py-3">{r.total_value ? money(r.total_value) : "-"}</td>
                     <td className="px-4 py-3">{r.warehouse_name || "-"}</td>
@@ -225,7 +226,7 @@ export default function TradingPage() {
           <div className="bg-white rounded-2xl p-6 w-full max-w-md" onClick={(e) => e.stopPropagation()}>
             <h3 className="text-lg font-bold text-gray-800">Buy into company stock</h3>
             <p className="text-sm text-gray-500 mb-4">
-              {buyModal.farmer_name || "Farmer"} · {buyModal.crop_type} · {kgFmt(buyModal.net_weight_kg)}
+              {buyModal.farmer_name || "Farmer"} · {buyModal.crop_type} · {volFmt(buyModal.net_weight_kg, buyModal.unit_label)}
             </p>
             <label className="block text-sm font-medium text-gray-700 mb-1">Price you pay the farmer (NLe per {n(buyModal.unit_size) > 0 ? (buyModal.unit_label || "bag") : "kg"})</label>
             <input type="number" min="0" step="any" value={buyPrice} onChange={(e) => setBuyPrice(e.target.value)} className="w-full px-3 py-2 border rounded-lg" />
