@@ -136,7 +136,7 @@ export default function VerifyReceipt() {
                   {data.units && data.price_per_unit ? (
                     <Row label={`Price per ${data.unit_label || "bag"}`} value={nle(data.price_per_unit)} />
                   ) : null}
-                  <Row label={`Price per ${data.unit_label === "batta" ? "litre" : "kg"}`} value={nle(data.price_per_kg)} />
+                  {!(data.units && data.price_per_unit) && <Row label="Price" value={nle(data.price_per_kg)} />}
                   <Row label="Subtotal" value={nle(data.subtotal)} />
                   {n(data.commission_amount) > 0 && <Row label={`Fee (${data.commission_percent}%)`} value={nle(data.commission_amount)} />}
                   <Row label="Total" value={nle(data.total_paid)} />
@@ -160,8 +160,8 @@ export default function VerifyReceipt() {
                   <Row label="Crop" value={`${data.crop_type ?? "-"}${data.variety ? ` (${data.variety})` : ""}`} />
                   {n(data.units) > 0 ? (
                     <>
-                      <Row label="Quantity" value={`${n(data.units)} ${data.unit_label || "bag"}${n(data.units) === 1 ? "" : "s"} × ${n(data.unit_size)} kg`} />
-                      <Row label="Net weight" value={`${fmtNum(data.net_weight_kg)} kg`} />
+                      <Row label="Quantity" value={`${n(data.units)} ${data.unit_label || "bag"}${n(data.units) === 1 ? "" : "s"} × ${n(data.unit_size)} ${/batta/i.test(String(data.unit_label || "")) ? "L" : "kg"}`} />
+                      <Row label="Total volume" value={`${fmtNum(data.net_weight_kg)} ${/batta/i.test(String(data.unit_label || "")) ? "L" : "kg"}`} />
                       <Row label={`Price per ${data.unit_label || "bag"}`} value={nle(data.price_per_unit)} />
                     </>
                   ) : (
