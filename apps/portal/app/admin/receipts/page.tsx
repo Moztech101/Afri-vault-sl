@@ -17,7 +17,7 @@ function authHeaders(): Record<string, string> {
 const fmtNum = (n: any) => (n == null || n === "" ? "-" : Number(n).toLocaleString());
 const fmtDate = (d: any) => (d ? new Date(d).toLocaleDateString() : "-");
 
-const bagText = (r: any) => (r && Number(r.units) > 0 ? `${Number(r.units)} ${r.unit_label || "bag"}${Number(r.units) === 1 ? "" : "s"} × ${Number(r.unit_size)} kg` : "");
+const bagText = (r: any) => (r && Number(r.units) > 0 ? `${Number(r.units)} ${r.unit_label || "bag"}${Number(r.units) === 1 ? "" : "s"} × ${Number(r.unit_size)} ${/batta/i.test(String(r.unit_label || "")) ? "L" : "kg"}` : "");
 
 export default function AdminReceipts() {
   const [receipts, setReceipts] = useState<any[]>([]);
