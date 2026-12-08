@@ -50,6 +50,7 @@ export default function BuyerDashboard() {
   const [whatsapp, setWhatsapp] = useState("");
   const [refs, setRefs] = useState(nothing);
   const [refMsg, setRefMsg] = useState(nothing);
+  const [view, setView] = useState("all");
 
   useEffect(() => {
     const stored = localStorage.getItem("agri_buyer");
@@ -176,6 +177,7 @@ export default function BuyerDashboard() {
           </div>
           <div className="flex gap-3">
             <Link href="/marketplace" className="text-sm bg-green-600 px-3 py-1 rounded-lg">Browse</Link>
+            <Link href="/market-prices" className="text-sm bg-green-600 px-3 py-1 rounded-lg">Prices</Link>
             <button onClick={handleLogout} className="text-sm bg-green-800 px-3 py-1 rounded-lg">Logout</button>
           </div>
         </div>
@@ -204,24 +206,29 @@ export default function BuyerDashboard() {
         )}
 
         <div className="grid grid-cols-3 gap-3">
-          <div className="bg-green-50 rounded-xl p-3 text-center">
+          <button type="button" onClick={() => setView("paid")} className={`bg-green-50 rounded-xl p-3 text-center ${view === "paid" ? "ring-2 ring-green-500" : ""}`}>
             <p className="text-xs text-green-600 font-medium">Total paid</p>
             <p className="text-sm font-bold text-green-800">{nle(totalSpent)}</p>
-          </div>
-          <div className="bg-yellow-50 rounded-xl p-3 text-center">
+          </button>
+          <button type="button" onClick={() => setView("waiting")} className={`bg-yellow-50 rounded-xl p-3 text-center ${view === "waiting" ? "ring-2 ring-yellow-500" : ""}`}>
             <p className="text-xs text-yellow-600 font-medium">Waiting for payment</p>
             <p className="text-sm font-bold text-yellow-800">{waiting.length}</p>
-          </div>
-          <div className="bg-blue-50 rounded-xl p-3 text-center">
+          </button>
+          <button type="button" onClick={() => setView("all")} className={`bg-blue-50 rounded-xl p-3 text-center ${view === "all" ? "ring-2 ring-blue-500" : ""}`}>
             <p className="text-xs text-blue-600 font-medium">All orders</p>
             <p className="text-sm font-bold text-blue-800">{purchases.length}</p>
-          </div>
+          </button>
+        </div>
+        <div className="grid grid-cols-3 gap-3 text-center text-sm">
+          <Link href="/marketplace" className="bg-white rounded-xl shadow p-3 text-green-700 font-medium">🛒 Marketplace</Link>
+          <Link href="/market-prices" className="bg-white rounded-xl shadow p-3 text-green-700 font-medium">📈 Prices</Link>
+          <Link href="/buyer/my-receipts" className="bg-white rounded-xl shadow p-3 text-green-700 font-medium">🧾 Receipts</Link>
         </div>
 
         <div className="bg-white rounded-xl shadow overflow-hidden">
           <div className="p-4 border-b">
             <h3 className="font-bold text-gray-800">📋 My Orders & Receipts</h3>
-            <p className="text-xs text-gray-500">{purchases.length} order{purchases.length !== 1 ? "s" : ""}</p>
+            <p className="text-xs text-gray-500">Showing {view === "paid" ? paid.length : view === "waiting" ? waiting.length : purchases.length} {view === "paid" ? "paid" : view === "waiting" ? "waiting" : ""} order{(view === "paid" ? paid.length : view === "waiting" ? waiting.length : purchases.length) !== 1 ? "s" : ""}</p>
           </div>
 
           {purchases.length === 0 ? (
@@ -230,7 +237,7 @@ export default function BuyerDashboard() {
             </div>
           ) : (
             <div className="divide-y">
-              {purchases.map((p: any) => {
+              {(view === "paid" ? paid : view === "waiting" ? waiting : purchases).map((p: any) => {
                 const st = statusInfo(p);
                 const isPaid = p.status === "completed";
                 const isWaiting = p.status === "pending";
