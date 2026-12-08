@@ -12,6 +12,29 @@ const emptyList: any[] = [];
 const ALL_CURRENCIES = ["SLE", "USD", "NGN", "GHS", "XOF", "GMD", "LRD", "GNF", "EUR", "GBP"];
 const SYMBOL: any = { SLE: "NLe", USD: "$", NGN: "₦", GHS: "GH₵", XOF: "CFA", GMD: "D", LRD: "L$", GNF: "FG", EUR: "€", GBP: "£" };
 const money = (code: string, v: any) => (code === "SLE" || !code ? nle(v) : `${SYMBOL[code] || code} ${n(v).toLocaleString(undefined, { maximumFractionDigits: 2 })}`);
+// Shrink a chosen photo to about 800px wide so it is small enough to store and fast to load
+function shrinkPhoto(file: any): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error("Could not read that photo"));
+    reader.onload = () => {
+      const img = new Image();
+      img.onerror = () => reject(new Error("That file is not a photo"));
+      img.onload = () => {
+        const max = 800;
+        const k = Math.min(1, max / Math.max(img.width, img.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(img.width * k);
+        canvas.height = Math.round(img.height * k);
+        const ctx: any = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL("image/jpeg", 0.72));
+      };
+      img.src = String(reader.result);
+    };
+    reader.readAsDataURL(file);
+  });
+}
 const num = (v: any) => n(v).toLocaleString(undefined, { maximumFractionDigits: 1 });
 
 function adminId(): string {
@@ -46,6 +69,8 @@ function ItemRow({ item, onSaved }: { item: any; onSaved: () => void }) {
   const [listed, setListed] = useState(!!item.listed);
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState(nothing);
+  const [newPhoto, setNewPhoto] = useState("");
+  const [dropPhoto, setDropPhoto] = useState(false);
 
   const sz = n(size);
   const available = sz > 0 ? Math.floor(n(item.net_weight_kg) / sz) : 0;
@@ -69,7 +94,11 @@ function ItemRow({ item, onSaved }: { item: any; onSaved: () => void }) {
         minOrderUnits: minUnits,
         grade,
         description: desc,
+        productImage: newPhoto || undefined,
+        removeImage: dropPhoto && !newPhoto,
       });
+      setNewPhoto("");
+      setDropPhoto(false);
       setMsg({ ok: true, text: "Saved" });
       onSaved();
     } catch (e: any) {
@@ -77,6 +106,19 @@ function ItemRow({ item, onSaved }: { item: any; onSaved: () => void }) {
     }
     setSaving(false);
   };
+
+  const pickPhoto = async (e: any) => {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    try {
+      setNewPhoto(await shrinkPhoto(file));
+      setDropPhoto(false);
+      setMsg(null);
+    } catch (err: any) {
+      setMsg({ ok: false, text: err.message });
+    }
+  };
+  const shownPhoto = newPhoto || (!dropPhoto && item.has_own_photo && item.listed ? `${API_URL}/marketplace/photo/${item.id}` : "");
 
   return (
     <div className="bg-white rounded-xl shadow p-4">
@@ -91,6 +133,26 @@ function ItemRow({ item, onSaved }: { item: any; onSaved: () => void }) {
         <span className={`text-xs px-2 py-1 rounded-full ${listed ? "bg-green-100 text-green-700" : "bg-gray-100 text-gray-500"}`}>
           {listed ? "Listed" : "Not listed"}
         </span>
+      </div>
+
+      <div className="flex items-center gap-3 mt-3">
+        {shownPhoto ? (
+          <img src={shownPhoto} alt="Product" className="w-20 h-20 object-cover rounded-lg border" />
+        ) : (
+          <div className="w-20 h-20 rounded-lg border border-dashed flex items-center justify-center text-xs text-gray-400 text-center p-1">
+            {item.has_own_photo && !dropPhoto ? "Photo saved (shows once listed)" : "No photo"}
+          </div>
+        )}
+        <div className="text-xs space-y-1">
+          <label className="inline-block bg-gray-100 hover:bg-gray-200 text-gray-700 px-3 py-1.5 rounded-lg cursor-pointer">
+            {shownPhoto || item.has_own_photo ? "Change photo" : "Add photo"}
+            <input type="file" accept="image/*" onChange={pickPhoto} className="hidden" />
+          </label>
+          {(shownPhoto || (item.has_own_photo && !dropPhoto)) && (
+            <button type="button" onClick={() => { setNewPhoto(""); setDropPhoto(true); }} className="ml-2 text-red-600 hover:underline">Remove</button>
+          )}
+          <p className="text-gray-400">Tap Save after choosing. Photos are shrunk automatically.</p>
+        </div>
       </div>
 
       <div className="flex gap-2 flex-wrap mt-3">
