@@ -1,6 +1,7 @@
 "use client";
 
 import { nle } from "@/lib/currency";
+import { presetsFor, boardUnit } from "@/lib/units";
 import { useCallback, useEffect, useState } from "react";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://agrivault-api-486y.onrender.com";
@@ -12,6 +13,11 @@ const COMMON_CROPS = [
 ];
 
 const money = (v: any) => nle(v);
+// Prices are shown per bag or per batta (the board stores a per-kg/litre number, we multiply by the unit size)
+const perUnit = (crop: any, perBase: any) => {
+  const u = boardUnit(crop);
+  return `${nle(Number(perBase) * u.size)} / ${u.label}`;
+};
 const when = (d: any) => {
   const t = new Date(d);
   return isNaN(t.getTime()) ? "-" : t.toLocaleString();
@@ -49,6 +55,7 @@ export default function PricesPage() {
   const [grade, setGrade] = useState("");
   const [priceType, setPriceType] = useState("farmgate");
   const [pricePerKg, setPricePerKg] = useState("");
+  const [unitSize, setUnitSize] = useState("");
   const [marketLocation, setMarketLocation] = useState("");
   const [saving, setSaving] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -77,7 +84,9 @@ export default function PricesPage() {
     e.preventDefault();
     setMsg(null);
     if (!cropType.trim()) return setMsg({ ok: false, text: "Choose or type a crop." });
-    if (!(Number(pricePerKg) > 0)) return setMsg({ ok: false, text: "Enter a price per kg." });
+    const sz = Number(unitSize) > 0 ? Number(unitSize) : boardUnit(cropType).size;
+    const uLabel = boardUnit(cropType, sz).label;
+    if (!(Number(pricePerKg) > 0)) return setMsg({ ok: false, text: `Enter the price per ${uLabel}.` });
     setSaving(true);
     try {
       const res = await fetch(`${API_URL}/market-prices`, {
@@ -85,7 +94,7 @@ export default function PricesPage() {
         headers: { "Content-Type": "application/json", "x-admin-id": adminId() },
         body: JSON.stringify({
           cropType, variety, grade, priceType,
-          pricePerKg: Number(pricePerKg), marketLocation,
+          pricePerKg: Number(pricePerKg) / sz, marketLocation,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -95,8 +104,9 @@ export default function PricesPage() {
           text: res.status === 401 ? "Please log in again as admin." : data?.message || "Could not save the price.",
         });
       } else {
-        setMsg({ ok: true, text: `Saved: ${cropType} ${money(pricePerKg)}/kg (${priceType})` });
+        setMsg({ ok: true, text: `Saved: ${cropType} ${money(pricePerKg)} per ${uLabel} (${priceType})` });
         setPricePerKg("");
+        setUnitSize("");
         await load();
       }
     } catch {
@@ -135,7 +145,7 @@ export default function PricesPage() {
       <div className="flex justify-between items-start gap-3 flex-wrap mb-4">
         <div>
           <h1 className="text-2xl font-bold text-gray-800">💎 Market Price Board</h1>
-          <p className="text-gray-500">Current prices per kg. Entries here also feed Price Analytics.</p>
+          <p className="text-gray-500">Current prices per bag (or batta). Entries here also feed Price Analytics.</p>
         </div>
         <span className="flex items-center gap-1.5 text-xs text-gray-500">
           <span className="inline-block w-2 h-2 rounded-full bg-green-500 animate-pulse" />
@@ -182,8 +192,14 @@ export default function PricesPage() {
             </select>
           </div>
           <div>
-            <label className="block text-xs text-gray-600 mb-1">Price per kg (NLe) *</label>
-            <input type="number" inputMode="decimal" min="0" step="any" value={pricePerKg} onChange={(e) => setPricePerKg(e.target.value)} className="w-full px-3 py-2 border rounded-lg" placeholder="e.g. 12000" />
+            <label className="block text-xs text-gray-600 mb-1">Price per {boardUnit(cropType, Number(unitSize)).label} (NLe) *</label>
+            <div className="flex gap-1 flex-wrap mb-1">
+              {presetsFor(cropType).map((p: any) => (
+                <button key={p.label} type="button" onClick={() => setUnitSize(String(p.size))}
+                  className={`px-2 py-1 rounded-full text-xs ${boardUnit(cropType, Number(unitSize)).size === p.size ? "bg-green-600 text-white" : "bg-white border text-gray-600"}`}>{p.label}</button>
+              ))}
+            </div>
+            <input type="number" inputMode="decimal" min="0" step="any" value={pricePerKg} onChange={(e) => setPricePerKg(e.target.value)} className="w-full px-3 py-2 border rounded-lg" placeholder="e.g. 600" />
           </div>
           <div>
             <label className="block text-xs text-gray-600 mb-1">Market</label>
@@ -209,7 +225,7 @@ export default function PricesPage() {
             <tr>
               <th className="px-4 py-3 font-semibold">Crop</th>
               <th className="px-4 py-3 font-semibold">Type</th>
-              <th className="px-4 py-3 font-semibold">Price / kg</th>
+              <th className="px-4 py-3 font-semibold">Price / bag</th>
               <th className="px-4 py-3 font-semibold">Change</th>
               <th className="px-4 py-3 font-semibold">Updated</th>
             </tr>
@@ -226,7 +242,7 @@ export default function PricesPage() {
                   <td className="px-4 py-3">
                     <span className={`text-xs px-2 py-1 rounded-full ${p.price_type === "farmgate" ? "bg-green-100 text-green-700" : "bg-blue-100 text-blue-700"}`}>{p.price_type}</span>
                   </td>
-                  <td className="px-4 py-3 font-bold">{money(p.price_per_kg)}</td>
+                  <td className="px-4 py-3 font-bold">{perUnit(p.crop_type, p.price_per_kg)}</td>
                   <td className="px-4 py-3 text-xs font-bold">
                     {hasPrev ? (
                       <span className={pct >= 0 ? "text-green-600" : "text-red-600"}>
@@ -258,7 +274,7 @@ export default function PricesPage() {
               <th className="px-4 py-3 font-semibold">When</th>
               <th className="px-4 py-3 font-semibold">Crop</th>
               <th className="px-4 py-3 font-semibold">Type</th>
-              <th className="px-4 py-3 font-semibold">Price / kg</th>
+              <th className="px-4 py-3 font-semibold">Price / bag</th>
               <th className="px-4 py-3 font-semibold"></th>
             </tr>
           </thead>
@@ -268,7 +284,7 @@ export default function PricesPage() {
                 <td className="px-4 py-2 text-xs text-gray-500">{when(r.recorded_at)}</td>
                 <td className="px-4 py-2">{r.crop_type} {r.variety || ""}</td>
                 <td className="px-4 py-2 text-xs">{r.price_type}</td>
-                <td className="px-4 py-2 font-medium">{money(r.price_per_kg)}</td>
+                <td className="px-4 py-2 font-medium">{perUnit(r.crop_type, r.price_per_kg)}</td>
                 <td className="px-4 py-2 text-right">
                   <button onClick={() => remove(r.id)} className="text-xs text-red-600 hover:underline">Delete</button>
                 </td>
