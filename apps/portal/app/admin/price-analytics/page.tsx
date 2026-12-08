@@ -1,6 +1,7 @@
 "use client";
 
 import { nle } from "@/lib/currency";
+import { boardUnit } from "@/lib/units";
 import { useCallback, useEffect, useMemo, useState } from "react";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://agrivault-api-486y.onrender.com";
@@ -125,8 +126,10 @@ export default function PriceAnalyticsPage() {
   const shownChanges = selectedCrop ? changes.filter((c) => c.crop_type === selectedCrop) : changes;
   const shownPrices = selectedCrop ? currentPrices.filter((p) => p.crop_type === selectedCrop) : currentPrices;
 
-  const farmgate = useMemo(() => buildSeries(toList(trends?.farmgate), selectedCrop), [trends, selectedCrop]);
-  const wholesale = useMemo(() => buildSeries(toList(trends?.wholesale), selectedCrop), [trends, selectedCrop]);
+  const scale = selectedCrop ? boardUnit(selectedCrop).size : 1;
+  const scaleLabel = selectedCrop ? `per ${boardUnit(selectedCrop).label}` : "per bag (choose a crop for exact bag size)";
+  const farmgate = useMemo(() => buildSeries(toList(trends?.farmgate), selectedCrop).map((p: any) => ({ ...p, value: Number(p.value) * scale })), [trends, selectedCrop, scale]);
+  const wholesale = useMemo(() => buildSeries(toList(trends?.wholesale), selectedCrop).map((p: any) => ({ ...p, value: Number(p.value) * scale })), [trends, selectedCrop, scale]);
 
   const lastFarm = farmgate.length ? farmgate[farmgate.length - 1].value : null;
   const lastWhole = wholesale.length ? wholesale[wholesale.length - 1].value : null;
@@ -215,12 +218,12 @@ export default function PriceAnalyticsPage() {
       <div className="grid md:grid-cols-2 gap-6">
         <div className="bg-white rounded-xl shadow p-4">
           <h3 className="font-bold text-gray-800">🌾 Farmgate prices</h3>
-          <p className="text-xs text-gray-500 mb-2">What farmers receive, per kg</p>
+          <p className="text-xs text-gray-500 mb-2">What farmers receive, {scaleLabel}</p>
           <LineChart points={farmgate} stroke="#16a34a" />
         </div>
         <div className="bg-white rounded-xl shadow p-4">
           <h3 className="font-bold text-gray-800">🏭 Wholesale prices</h3>
-          <p className="text-xs text-gray-500 mb-2">What buyers pay, per kg</p>
+          <p className="text-xs text-gray-500 mb-2">What buyers pay, {scaleLabel}</p>
           <LineChart points={wholesale} stroke="#2563eb" />
         </div>
       </div>
@@ -239,7 +242,7 @@ export default function PriceAnalyticsPage() {
             {shownPrices.map((p, i) => (
               <tr key={i} className="border-t hover:bg-gray-50">
                 <td className="px-4 py-3 font-medium">{p.crop_type} {p.variety || ""}</td>
-                <td className="px-4 py-3 font-bold">{money(p.price_per_kg)}<span className="text-xs font-normal text-gray-400"> /kg</span></td>
+                <td className="px-4 py-3 font-bold">{money(Number(p.price_per_kg) * boardUnit(p.crop_type).size)}<span className="text-xs font-normal text-gray-400"> /{boardUnit(p.crop_type).label}</span></td>
                 <td className="px-4 py-3">
                   <span className={`text-xs px-2 py-1 rounded-full ${p.price_type === "farmgate" ? "bg-green-100 text-green-700" : "bg-blue-100 text-blue-700"}`}>
                     {p.price_type}
