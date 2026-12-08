@@ -26,6 +26,77 @@ function money(code: string, value: number) {
   return `${SYMBOL[code] || code} ${text}`;
 }
 
+
+// ---- Price analysis: breakdown, margin, change and a two-line chart (all per bag / batta) ----
+function dayKey(d: any) { return String(d || "").slice(0, 10); }
+
+function seriesOf(rows: any, size: number) {
+  const byDay: any = {};
+  (Array.isArray(rows) ? rows : []).forEach((r: any) => {
+    const k = dayKey(r.date);
+    if (!k) return;
+    if (!byDay[k]) byDay[k] = [];
+    byDay[k].push(n(r.avg_price) * size);
+  });
+  return Object.keys(byDay).sort().map((k: string) => ({
+    date: k,
+    value: byDay[k].reduce((a: number, b: number) => a + b, 0) / byDay[k].length,
+  }));
+}
+
+function TwoLineChart(props: any) {
+  const farm = props.farm;
+  const whole = props.whole;
+  const days = Array.from(new Set(farm.concat(whole).map((p: any) => p.date))).sort();
+  if (days.length === 0) return <p className="text-gray-400 text-sm py-10 text-center">No price history for this crop yet.</p>;
+  const all = farm.concat(whole).map((p: any) => p.value);
+  const min = Math.min(...all);
+  const max = Math.max(...all);
+  const range = max - min || 1;
+  const W = 640;
+  const H = 220;
+  const PAD = 34;
+  const x = (d: any) => {
+    const i = days.indexOf(d);
+    return days.length === 1 ? W / 2 : PAD + (i * (W - 2 * PAD)) / (days.length - 1);
+  };
+  const y = (v: number) => H - PAD - ((v - min) / range) * (H - 2 * PAD);
+  const line = (pts: any) => pts.map((p: any, i: number) => `${i === 0 ? "M" : "L"}${x(p.date).toFixed(1)},${y(p.value).toFixed(1)}`).join(" ");
+  const draw = (pts: any, color: string) => (
+    <g>
+      <path d={line(pts)} fill="none" stroke={color} strokeWidth={2.5} strokeLinejoin="round" strokeLinecap="round" />
+      {pts.map((p: any) => (
+        <circle key={p.date} cx={x(p.date)} cy={y(p.value)} r={4} fill={color}>
+          <title>{`${p.date}: NLe ${Math.round(p.value).toLocaleString()}`}</title>
+        </circle>
+      ))}
+    </g>
+  );
+  return (
+    <div>
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full h-56">
+        <line x1={PAD} y1={H - PAD} x2={W - PAD} y2={H - PAD} stroke="#e5e7eb" />
+        <text x={PAD} y={14} fontSize="11" fill="#6b7280">High NLe {Math.round(max).toLocaleString()}</text>
+        <text x={PAD} y={H - PAD - 8} fontSize="11" fill="#6b7280">Low NLe {Math.round(min).toLocaleString()}</text>
+        {draw(farm, "#16a34a")}
+        {draw(whole, "#2563eb")}
+        <text x={PAD} y={H - 8} fontSize="11" fill="#6b7280">{String(days[0]).slice(5)}</text>
+        <text x={W - PAD} y={H - 8} fontSize="11" fill="#6b7280" textAnchor="end">{String(days[days.length - 1]).slice(5)}</text>
+      </svg>
+      <div className="flex gap-4 text-xs text-gray-600 mt-1">
+        <span><span className="inline-block w-3 h-3 rounded-full bg-green-600 align-middle mr-1"></span>Farmgate (paid to farmers)</span>
+        <span><span className="inline-block w-3 h-3 rounded-full bg-blue-600 align-middle mr-1"></span>Wholesale (paid by buyers)</span>
+      </div>
+    </div>
+  );
+}
+
+const pctText = (a: number, b: number) => {
+  if (!(b > 0)) return "-";
+  const p = ((a - b) / b) * 100;
+  return `${p >= 0 ? "+" : ""}${p.toFixed(1)}%`;
+};
+
 export default function MarketPricesPage() {
   const [board, setBoard] = useState(emptyList);
   const [fx, setFx] = useState(nothing);
@@ -34,6 +105,8 @@ export default function MarketPricesPage() {
   const [loading, setLoading] = useState(true);
   const [code, setCode] = useState("SLE");
   const [amount, setAmount] = useState("100");
+  const [selCrop, setSelCrop] = useState("");
+  const [trends, setTrends] = useState(nothing);
 
   useEffect(() => {
     let alive = true;
@@ -60,6 +133,26 @@ export default function MarketPricesPage() {
       alive = false;
     };
   }, []);
+
+  // Load the price history of the chosen crop (defaults to the first crop on the board)
+  useEffect(() => {
+    const names = board.map((r: any) => r.crop_type).filter((c: any) => c);
+    const pick = selCrop || names[0] || "";
+    if (!pick) return;
+    let alive = true;
+    (async () => {
+      try {
+        const res = await fetch(`${API_URL}/price-history/trends?crop=${encodeURIComponent(pick)}`, { cache: "no-store" });
+        const data = res.ok ? await res.json() : null;
+        if (alive) setTrends(data);
+      } catch {
+        if (alive) setTrends(null);
+      }
+    })();
+    return () => {
+      alive = false;
+    };
+  }, [board, selCrop]);
 
   const leone = fx && fx.sle_per_usd ? n(fx.sle_per_usd) : 0;
   const canConvert = !!(fx && leone);
@@ -178,6 +271,78 @@ export default function MarketPricesPage() {
                 ))}
               </div>
             )}
+
+            {cropList.length > 0 && (() => {
+              const active = selCrop && crops[selCrop.toLowerCase()] ? crops[selCrop.toLowerCase()] : cropList[0];
+              const u = boardUnit(active.name);
+              const farm = seriesOf(trends && trends.farmgate, u.size).slice(-30);
+              const whole = seriesOf(trends && trends.wholesale, u.size).slice(-30);
+              const lastF = farm.length ? farm[farm.length - 1].value : 0;
+              const lastW = whole.length ? whole[whole.length - 1].value : 0;
+              const firstW = whole.length ? whole[0].value : 0;
+              const hi = whole.length ? Math.max(...whole.map((p: any) => p.value)) : 0;
+              const lo = whole.length ? Math.min(...whole.map((p: any) => p.value)) : 0;
+              const tile = (label: string, value: string, note?: string) => (
+                <div className="bg-gray-50 rounded-lg p-3">
+                  <p className="text-xs text-gray-500">{label}</p>
+                  <p className="font-bold text-gray-800">{value}</p>
+                  {note ? <p className="text-[11px] text-gray-400">{note}</p> : null}
+                </div>
+              );
+              const rowFor = (c: any) => {
+                const un = boardUnit(c.name);
+                const f = c.rows.find((r: any) => r.price_type === "farmgate");
+                const w = c.rows.find((r: any) => r.price_type === "wholesale");
+                return { c, un, f: f ? n(f.price_per_kg) * un.size : 0, w: w ? n(w.price_per_kg) * un.size : 0, wPrev: w ? n(w.previous_price) * un.size : 0 };
+              };
+              return (
+                <div className="bg-white rounded-xl shadow p-4 mt-6">
+                  <p className="font-bold text-gray-800">📊 Price analysis</p>
+                  <p className="text-xs text-gray-500 mb-3">Prices per {u.label} ({u.size} {u.base}). Choose a crop to see how its price moved.</p>
+                  <div className="flex gap-2 overflow-x-auto pb-2 mb-3">
+                    {cropList.map((c: any) => (
+                      <button key={c.name} onClick={() => setSelCrop(c.name)}
+                        className={`px-3 py-1.5 rounded-full text-sm whitespace-nowrap ${c.name === active.name ? "bg-green-600 text-white" : "bg-white border text-gray-600"}`}>
+                        {EMOJI[String(c.name).toLowerCase()] || "🌱"} {c.name}
+                      </button>
+                    ))}
+                  </div>
+
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
+                    {tile("Wholesale now", lastW ? money(code, convert(lastW, code)) : "-", `per ${u.label}`)}
+                    {tile("Farmgate now", lastF ? money(code, convert(lastF, code)) : "-", `per ${u.label}`)}
+                    {tile("Gap (wholesale − farmgate)", lastW && lastF ? money(code, convert(lastW - lastF, code)) : "-", lastW && lastF ? `${pctText(lastW, lastF)} over farmgate` : "")}
+                    {tile("Change in this period", pctText(lastW, firstW), firstW ? `High ${money(code, convert(hi, code))} · Low ${money(code, convert(lo, code))}` : "")}
+                  </div>
+
+                  <TwoLineChart farm={farm} whole={whole} />
+                  {farm.length + whole.length <= 2 && (
+                    <p className="text-xs text-gray-400 mt-2">The line appears once the price has been updated on more than one day.</p>
+                  )}
+
+                  <p className="font-semibold text-gray-700 mt-5 mb-2 text-sm">All crops at a glance</p>
+                  <div className="overflow-x-auto">
+                    <table className="w-full text-sm">
+                      <thead className="text-left text-xs text-gray-500">
+                        <tr><th className="py-2 pr-3">Crop</th><th className="pr-3">Unit</th><th className="pr-3">Farmgate</th><th className="pr-3">Wholesale</th><th className="pr-3">Gap</th><th>Last move</th></tr>
+                      </thead>
+                      <tbody>
+                        {cropList.map(rowFor).map((x: any) => (
+                          <tr key={x.c.name} className="border-t cursor-pointer hover:bg-gray-50" onClick={() => setSelCrop(x.c.name)}>
+                            <td className="py-2 pr-3 font-medium">{x.c.name}</td>
+                            <td className="pr-3 text-xs text-gray-500">{x.un.label}</td>
+                            <td className="pr-3">{x.f ? money(code, convert(x.f, code)) : "-"}</td>
+                            <td className="pr-3">{x.w ? money(code, convert(x.w, code)) : "-"}</td>
+                            <td className="pr-3">{x.f && x.w ? pctText(x.w, x.f) : "-"}</td>
+                            <td className={x.wPrev && x.w >= x.wPrev ? "text-green-700" : "text-red-600"}>{x.wPrev ? pctText(x.w, x.wPrev) : "-"}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+              );
+            })()}
 
             {canConvert && (
               <div className="bg-white rounded-xl shadow p-4 mt-6">
