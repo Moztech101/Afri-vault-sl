@@ -486,7 +486,6 @@ export default function MarketplacePage() {
           <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
             {shown.map((lot: any) => {
               const cmp = vsMarket(lot);
-              const perBase = n(lot.price_per_base);
               const inCart = cart.find((c: any) => c.id === lot.id);
               return (
                 <div key={lot.id} className="bg-white rounded-xl shadow overflow-hidden flex flex-col">
@@ -507,10 +506,9 @@ export default function MarketplacePage() {
                       {nle(lot.list_price_per_unit)}
                       <span className="text-xs font-normal text-gray-400"> per {labelOf(lot)}</span>
                     </p>
-                    <p className="text-xs text-gray-500">{nle(perBase)} per {baseUnit(lot.sell_unit)}</p>
                     {cmp && (
                       <p className={`text-xs mt-2 ${cmp.pct <= 0 ? "text-green-700" : "text-gray-500"}`}>
-                        {cmp.pct <= 0 ? "▼" : "▲"} {Math.abs(cmp.pct).toFixed(1)}% {cmp.pct <= 0 ? "below" : "above"} market ({nle(cmp.m)}/kg)
+                        {cmp.pct <= 0 ? "▼" : "▲"} {Math.abs(cmp.pct).toFixed(1)}% {cmp.pct <= 0 ? "below" : "above"} market ({nle(cmp.m * n(lot.unit_size))} per {labelOf(lot)})
                       </p>
                     )}
                     <div className="mt-4 flex gap-2">
