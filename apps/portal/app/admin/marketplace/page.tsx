@@ -84,7 +84,7 @@ function ItemRow({ item, onSaved }: { item: any; onSaved: () => void }) {
         <div>
           <p className="font-bold text-gray-800">{item.crop_type || "Crop not recorded"} {item.variety || ""}</p>
           <p className="text-xs text-gray-500">
-            {num(item.net_weight_kg)} {baseUnit(sellUnit)} in stock · {item.warehouse_name || "No warehouse"}
+            {sz > 0 ? `${available.toLocaleString()} ${plural(label, available)} in stock (${num(item.net_weight_kg)} ${baseUnit(sellUnit)} in total)` : `${num(item.net_weight_kg)} ${baseUnit(sellUnit)} in stock`} · {item.warehouse_name || "No warehouse"}
             {item.moisture_level ? ` · moisture ${item.moisture_level}%` : ""}
           </p>
         </div>
@@ -139,10 +139,10 @@ function ItemRow({ item, onSaved }: { item: any; onSaved: () => void }) {
       <div className="text-xs text-gray-500 mt-3 space-y-0.5">
         <p>
           Buyers will see <b>{available.toLocaleString()} {plural(label, available)}</b> of {sz} {baseUnit(sellUnit)}
-          {perBase ? ` · ${nle(perBase)} per ${baseUnit(sellUnit)}` : ""}
-          {item.market_price && sellUnit !== "batta" ? ` · board price ${nle(item.market_price)}/kg` : ""}
+          {n(price) > 0 ? ` · ${nle(price)} per ${label}` : ""}
+          {item.market_price && sz > 0 ? ` · market price about ${nle(n(item.market_price) * sz)} per ${label}` : ""}
         </p>
-        {costPerBase > 0 && <p>Your cost: {nle(costPerBase)} per {baseUnit(sellUnit)} as recorded.</p>}
+        {costPerBase > 0 && sz > 0 && <p>Your cost: {nle(costPerBase * sz)} per {label} as recorded.</p>}
         {margin !== null && <p className={margin >= 0 ? "text-green-700" : "text-red-600"}>Margin {margin.toFixed(1)}%</p>}
         {currencyMismatch && (
           <p className="text-amber-700">
