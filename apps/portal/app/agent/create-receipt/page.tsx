@@ -6,7 +6,7 @@ import Link from "next/link";
 import { saveOfflineReceipt, isOnline } from "@/lib/offline-sync";
 import { compressImage } from "@/lib/image";
 import ReceiptQR from "@/app/_components/ReceiptQR";
-import { presetsFor } from "@/lib/units";
+import { presetsFor, baseOfLabel } from "@/lib/units";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://agrivault-api-486y.onrender.com";
 const TIMEOUT_MS = 40000; // stop waiting after 40 seconds
@@ -107,7 +107,7 @@ export default function CreateReceipt() {
   const handleSubmit = async () => {
     setError("");
     setSaving(true);
-    const byBag = form.mode === "bag";
+    const byBag = true;
     const bags = Number(form.bagsCount);
     const bagSize = Number(form.bagSize);
     const bagPrice = Number(form.pricePerBag);
@@ -229,12 +229,7 @@ export default function CreateReceipt() {
               <input required placeholder="Crop Type (e.g. Rice)" value={form.cropType} onChange={(e) => setForm({ ...form, cropType: e.target.value })} className={input} />
               <input placeholder="Variety (e.g. Nerica)" value={form.variety} onChange={(e) => setForm({ ...form, variety: e.target.value })} className={input} />
 
-              <div className="flex gap-2">
-                <button type="button" onClick={() => setForm({ ...form, mode: "bag" })} className={`flex-1 py-2 rounded-lg text-sm ${form.mode === "bag" ? "bg-orange-600 text-white" : "bg-white border text-gray-600"}`}>In bags</button>
-                <button type="button" onClick={() => setForm({ ...form, mode: "kg" })} className={`flex-1 py-2 rounded-lg text-sm ${form.mode === "kg" ? "bg-orange-600 text-white" : "bg-white border text-gray-600"}`}>Loose, by kg</button>
-              </div>
-
-              {form.mode === "bag" ? (
+              {(
                 <>
                   <div className="flex gap-2 flex-wrap">
                     {presetsFor(form.cropType).map((p: any) => (
@@ -250,21 +245,16 @@ export default function CreateReceipt() {
                   </div>
                   <div className="grid grid-cols-3 gap-3">
                     <input required type="number" inputMode="numeric" placeholder="No. of bags" value={form.bagsCount} onChange={(e) => setForm({ ...form, bagsCount: e.target.value })} className={input} />
-                    <input required type="number" inputMode="decimal" placeholder="kg per bag" value={form.bagSize} onChange={(e) => setForm({ ...form, bagSize: e.target.value })} className={input} />
-                    <input required type="number" inputMode="decimal" placeholder="Price per bag" value={form.pricePerBag} onChange={(e) => setForm({ ...form, pricePerBag: e.target.value })} className={input} />
+                    <input required type="number" inputMode="decimal" placeholder={`${baseOfLabel(form.bagLabel)} per ${form.bagLabel}`} value={form.bagSize} onChange={(e) => setForm({ ...form, bagSize: e.target.value })} className={input} />
+                    <input required type="number" inputMode="decimal" placeholder={`Price per ${form.bagLabel} (NLe)`} value={form.pricePerBag} onChange={(e) => setForm({ ...form, pricePerBag: e.target.value })} className={input} />
                   </div>
                   {Number(form.bagsCount) > 0 && Number(form.bagSize) > 0 && (
                     <p className="text-xs text-gray-600 bg-orange-50 rounded-lg p-2">
-                      {Number(form.bagsCount)} × {Number(form.bagSize)} kg = {(Number(form.bagsCount) * Number(form.bagSize)).toLocaleString()} kg
+                      {Number(form.bagsCount)} × {Number(form.bagSize)} {baseOfLabel(form.bagLabel)} = {(Number(form.bagsCount) * Number(form.bagSize)).toLocaleString()} {baseOfLabel(form.bagLabel)}
                       {Number(form.pricePerBag) > 0 ? ` · NLe ${(Number(form.bagsCount) * Number(form.pricePerBag)).toLocaleString()}` : ""}
                     </p>
                   )}
                 </>
-              ) : (
-                <div className="grid grid-cols-2 gap-3">
-                  <input required type="number" inputMode="decimal" placeholder="Weight (kg)" value={form.netWeightKg} onChange={(e) => setForm({ ...form, netWeightKg: e.target.value })} className={input} />
-                  <input required type="number" inputMode="decimal" placeholder="Price per kg (NLe)" value={form.pricePerKg} onChange={(e) => setForm({ ...form, pricePerKg: e.target.value })} className={input} />
-                </div>
               )}
 
               <select value={form.warehouseId} onChange={(e) => setForm({ ...form, warehouseId: e.target.value })} className={input}>
@@ -314,7 +304,7 @@ export default function CreateReceipt() {
               <button onClick={() => setStep(1)} disabled={saving} className="flex-1 bg-gray-200 text-gray-700 py-3 rounded-xl font-bold disabled:opacity-50">← Back</button>
               <button
                 onClick={handleSubmit}
-                disabled={saving || !form.cropType || (form.mode === "bag" ? !(Number(form.bagsCount) > 0 && Number(form.bagSize) > 0 && Number(form.pricePerBag) > 0) : !form.netWeightKg || !form.pricePerKg)}
+                disabled={saving || !form.cropType || !(Number(form.bagsCount) > 0 && Number(form.bagSize) > 0 && Number(form.pricePerBag) > 0)}
                 className="flex-1 bg-orange-600 text-white py-3 rounded-xl font-bold disabled:opacity-50"
               >
                 {saving ? "Saving..." : isOnline() ? "Save Receipt" : "💾 Save Offline"}
