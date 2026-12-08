@@ -18,6 +18,16 @@ export const plural = (label: string, count: number) => (count === 1 ? label : `
 export const baseUnit = (unit: string) => (unit === "batta" ? "L" : "kg");
 export const sizeText = (unit: string, size: number) => `${Number(size) || 0} ${baseUnit(unit)}`;
 
+// What is measured inside one unit, taken from the unit's name ("batta" holds litres, bags hold kg)
+export const baseOfLabel = (label: any) => (/batta/i.test(String(label || "")) ? "L" : "kg");
+
+// The wholesale unit each crop is priced in: one bag or one batta (never per kg or per litre)
+export function boardUnit(crop: any, size?: number) {
+  const p = presetsFor(crop)[0];
+  const sz = Number(size) > 0 ? Number(size) : p.size;
+  return { label: unitLabel(crop, p.unit, sz), size: sz, unit: p.unit, base: baseUnit(p.unit) };
+}
+
 // Quick-pick sizes for the admin form
 export function presetsFor(crop: any): { label: string; unit: SellUnit; size: number }[] {
   if (has(crop, "rice")) {
