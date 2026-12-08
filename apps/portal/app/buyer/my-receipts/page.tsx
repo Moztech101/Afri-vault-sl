@@ -229,7 +229,7 @@ export default function BuyerReceipts() {
                       {p.units && p.price_per_unit ? (
                         <p><span className="text-gray-500">Price per {p.unit_label || "bag"}:</span> {money(p, p.price_per_unit)}</p>
                       ) : null}
-                      <p><span className="text-gray-500">Price per {p.unit_label === "batta" ? "litre" : "kg"}:</span> {money(p, p.price_per_kg)}</p>
+                      {!(p.units && p.price_per_unit) && <p><span className="text-gray-500">Price:</span> {money(p, p.price_per_kg)}</p>}
                       <p><span className="text-gray-500">Subtotal:</span> {money(p, p.subtotal)}</p>
                       {n(p.commission_amount) > 0 && (
                         <p><span className="text-gray-500">Fee ({p.commission_percent}%):</span> {money(p, p.commission_amount)}</p>
