@@ -527,6 +527,7 @@ export class MarketplaceService {
       SELECT cs.id, cs.crop_type, cs.variety, cs.net_weight_kg, cs.purchase_price_per_kg, cs.total_purchase_cost,
              cs.status, cs.listed, cs.sell_unit, cs.unit_size, cs.list_price_per_unit, cs.min_order_units,
              cs.grade, cs.description, cs.created_at, r.moisture_level,
+             (cs.product_image IS NOT NULL) AS has_own_photo,
              w.warehouse_name, ${MARKET_PRICE} AS market_price
       FROM company_stock cs
       LEFT JOIN warehouses w ON cs.warehouse_id::text = w.id::text
@@ -573,6 +574,17 @@ export class MarketplaceService {
        WHERE id::text = $9 AND status = 'in_stock'`,
       [listed, sellUnit, size, price, minUnits, price !== null ? price / size : null, grade, description, id, cropType],
     );
+
+    // Optional photo: a small picture sent as a data URL. removeImage clears it.
+    const img = body?.productImage;
+    if (typeof img === 'string' && img) {
+      if (!/^data:image\/(jpeg|png|webp);base64,/i.test(img) || img.length > 1500000) {
+        throw new BadRequestException('Use a JPG, PNG or WebP photo under about 1 MB');
+      }
+      await this.ds.query(`UPDATE company_stock SET product_image = $1 WHERE id::text = $2`, [img, id]);
+    } else if (body?.removeImage) {
+      await this.ds.query(`UPDATE company_stock SET product_image = NULL WHERE id::text = $1`, [id]);
+    }
     return { ok: true };
   }
 
