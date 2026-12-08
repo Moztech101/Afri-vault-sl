@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
+import { boardUnit } from "@/lib/units";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://agrivault-api-486y.onrender.com";
 
@@ -98,7 +99,7 @@ export default function MarketPricesPage() {
 
       <main className="max-w-5xl mx-auto px-4 py-6">
         <h1 className="text-2xl md:text-3xl font-bold text-gray-800">📈 Crop Prices in Sierra Leone</h1>
-        <p className="text-gray-500 mb-5">Current prices per kg, shown in leones and in dollars, naira, cedis and more. Palm oil is priced per litre.</p>
+        <p className="text-gray-500 mb-5">Wholesale prices per bag (or per batta for palm oil), shown in leones and in dollars, naira, cedis and more.</p>
 
         {loading ? (
           <div className="flex justify-center p-12">
@@ -146,15 +147,16 @@ export default function MarketPricesPage() {
                         .slice()
                         .sort((a: any, b: any) => (TYPE_ORDER[a.price_type] || 9) - (TYPE_ORDER[b.price_type] || 9))
                         .map((r: any) => {
-                          const price = n(r.price_per_kg);
-                          const prev = n(r.previous_price);
+                          const unit = boardUnit(crop.name);
+                          const price = n(r.price_per_kg) * unit.size;
+                          const prev = n(r.previous_price) * unit.size;
                           const change = prev > 0 ? ((price - prev) / prev) * 100 : null;
                           return (
                             <div key={r.price_type} className="border-t pt-2 first:border-0 first:pt-0">
                               <p className="text-xs text-gray-500">{TYPE_LABEL[r.price_type] || r.price_type}</p>
                               <p className="text-xl font-bold text-green-700">
                                 {money(code, convert(price, code))}
-                                <span className="text-xs font-normal text-gray-400"> per {String(crop.name).toLowerCase().includes("palm") ? "litre" : "kg"}</span>
+                                <span className="text-xs font-normal text-gray-400"> per {unit.label} ({unit.size} {unit.base})</span>
                               </p>
                               {change !== null && Math.abs(change) >= 0.05 && (
                                 <p className={`text-xs ${change >= 0 ? "text-green-700" : "text-red-600"}`}>
