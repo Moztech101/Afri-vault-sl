@@ -84,8 +84,7 @@ function TwoLineChart(props: any) {
         <text x={W - PAD} y={H - 8} fontSize="11" fill="#6b7280" textAnchor="end">{String(days[days.length - 1]).slice(5)}</text>
       </svg>
       <div className="flex gap-4 text-xs text-gray-600 mt-1">
-        <span><span className="inline-block w-3 h-3 rounded-full bg-green-600 align-middle mr-1"></span>Farmgate (paid to farmers)</span>
-        <span><span className="inline-block w-3 h-3 rounded-full bg-blue-600 align-middle mr-1"></span>Wholesale (paid by buyers)</span>
+        <span><span className="inline-block w-3 h-3 rounded-full bg-blue-600 align-middle mr-1"></span>Market price</span>
       </div>
     </div>
   );
@@ -115,7 +114,7 @@ export default function MarketPricesPage() {
         const res = await fetch(`${API_URL}/fx/board`, { cache: "no-store" });
         if (!res.ok) throw new Error("bad");
         const data = await res.json();
-        if (alive) setBoard(Array.isArray(data) ? data : []);
+        if (alive) setBoard(Array.isArray(data) ? data.filter((r: any) => r.price_type !== "farmgate") : []);
       } catch {
         if (alive) setBoardError(true);
       }
@@ -275,9 +274,7 @@ export default function MarketPricesPage() {
             {cropList.length > 0 && (() => {
               const active = selCrop && crops[selCrop.toLowerCase()] ? crops[selCrop.toLowerCase()] : cropList[0];
               const u = boardUnit(active.name);
-              const farm = seriesOf(trends && trends.farmgate, u.size).slice(-30);
               const whole = seriesOf(trends && trends.wholesale, u.size).slice(-30);
-              const lastF = farm.length ? farm[farm.length - 1].value : 0;
               const lastW = whole.length ? whole[whole.length - 1].value : 0;
               const firstW = whole.length ? whole[0].value : 0;
               const hi = whole.length ? Math.max(...whole.map((p: any) => p.value)) : 0;
@@ -298,7 +295,7 @@ export default function MarketPricesPage() {
               return (
                 <div className="bg-white rounded-xl shadow p-4 mt-6">
                   <p className="font-bold text-gray-800">📊 Price analysis</p>
-                  <p className="text-xs text-gray-500 mb-3">Prices per {u.label} ({u.size} {u.base}). Choose a crop to see how its price moved.</p>
+                  <p className="text-xs text-gray-500 mb-3">Market price per {u.label} ({u.size} {u.base}). Choose a crop to see how the market price moved.</p>
                   <div className="flex gap-2 overflow-x-auto pb-2 mb-3">
                     {cropList.map((c: any) => (
                       <button key={c.name} onClick={() => setSelCrop(c.name)}
@@ -309,14 +306,14 @@ export default function MarketPricesPage() {
                   </div>
 
                   <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-4">
-                    {tile("Wholesale now", lastW ? money(code, convert(lastW, code)) : "-", `per ${u.label}`)}
-                    {tile("Farmgate now", lastF ? money(code, convert(lastF, code)) : "-", `per ${u.label}`)}
-                    {tile("Gap (wholesale − farmgate)", lastW && lastF ? money(code, convert(lastW - lastF, code)) : "-", lastW && lastF ? `${pctText(lastW, lastF)} over farmgate` : "")}
-                    {tile("Change in this period", pctText(lastW, firstW), firstW ? `High ${money(code, convert(hi, code))} · Low ${money(code, convert(lo, code))}` : "")}
+                    {tile("Market price now", lastW ? money(code, convert(lastW, code)) : "-", `per ${u.label}`)}
+                    {tile("Change in this period", pctText(lastW, firstW), whole.length > 1 ? `since ${whole[0].date}` : "")}
+                    {tile("Highest", hi ? money(code, convert(hi, code)) : "-", `per ${u.label}`)}
+                    {tile("Lowest", lo ? money(code, convert(lo, code)) : "-", `per ${u.label}`)}
                   </div>
 
-                  <TwoLineChart farm={farm} whole={whole} />
-                  {farm.length + whole.length <= 2 && (
+                  <TwoLineChart farm={[]} whole={whole} />
+                  {whole.length <= 1 && (
                     <p className="text-xs text-gray-400 mt-2">The line appears once the price has been updated on more than one day.</p>
                   )}
 
@@ -324,16 +321,14 @@ export default function MarketPricesPage() {
                   <div className="overflow-x-auto">
                     <table className="w-full text-sm">
                       <thead className="text-left text-xs text-gray-500">
-                        <tr><th className="py-2 pr-3">Crop</th><th className="pr-3">Unit</th><th className="pr-3">Farmgate</th><th className="pr-3">Wholesale</th><th className="pr-3">Gap</th><th>Last move</th></tr>
+                        <tr><th className="py-2 pr-3">Crop</th><th className="pr-3">Unit</th><th className="pr-3">Market price</th><th>Last move</th></tr>
                       </thead>
                       <tbody>
                         {cropList.map(rowFor).map((x: any) => (
                           <tr key={x.c.name} className="border-t cursor-pointer hover:bg-gray-50" onClick={() => setSelCrop(x.c.name)}>
                             <td className="py-2 pr-3 font-medium">{x.c.name}</td>
                             <td className="pr-3 text-xs text-gray-500">{x.un.label}</td>
-                            <td className="pr-3">{x.f ? money(code, convert(x.f, code)) : "-"}</td>
                             <td className="pr-3">{x.w ? money(code, convert(x.w, code)) : "-"}</td>
-                            <td className="pr-3">{x.f && x.w ? pctText(x.w, x.f) : "-"}</td>
                             <td className={x.wPrev && x.w >= x.wPrev ? "text-green-700" : "text-red-600"}>{x.wPrev ? pctText(x.w, x.wPrev) : "-"}</td>
                           </tr>
                         ))}
