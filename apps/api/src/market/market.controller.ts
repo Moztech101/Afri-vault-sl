@@ -6,13 +6,13 @@ export class MarketController {
   constructor(private readonly svc: MarketService) {}
 
   @Get('board')
-  board() {
-    return this.svc.board();
+  board(@Headers('x-admin-id') adminId: string) {
+    return this.svc.board(adminId);
   }
 
   @Get('recent')
-  recent() {
-    return this.svc.recent();
+  recent(@Headers('x-admin-id') adminId: string) {
+    return this.svc.recent(adminId);
   }
 
   @Post()
