@@ -2,7 +2,6 @@
 
 import { useEffect, useState } from "react";
 import Link from "next/link";
-import { nle } from "@/lib/currency";
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://agrivault-api-486y.onrender.com";
 
@@ -37,7 +36,7 @@ export default function HomePage() {
     wakeUp();
     
     // Fetch stats independently
-    fetch(`${API_URL}/dashboard/stats`)
+    fetch(`${API_URL}/public/stats`)
       .then(r => r.json())
       .then(data => setStats(data))
       .catch(() => {});
@@ -119,20 +118,20 @@ export default function HomePage() {
         <div className="max-w-5xl mx-auto px-4">
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3 md:gap-4">
             <div className="bg-white rounded-xl p-4 text-center shadow-sm">
-              <p className="text-xl md:text-2xl font-bold text-green-700">{stats?.farmers?.total || 0}</p>
+              <p className="text-xl md:text-2xl font-bold text-green-700">{stats?.farmers || 0}</p>
               <p className="text-xs md:text-sm text-gray-500">Registered Farmers</p>
             </div>
             <div className="bg-white rounded-xl p-4 text-center shadow-sm">
-              <p className="text-xl md:text-2xl font-bold text-blue-700">{stats?.receipts?.total || 0}</p>
+              <p className="text-xl md:text-2xl font-bold text-blue-700">{stats?.receipts || 0}</p>
               <p className="text-xs md:text-sm text-gray-500">Warehouse Receipts</p>
             </div>
             <div className="bg-white rounded-xl p-4 text-center shadow-sm">
-              <p className="text-xl md:text-2xl font-bold text-orange-700">{nle(stats?.inventory?.value || 0)}</p>
-              <p className="text-xs md:text-sm text-gray-500">Inventory Value</p>
+              <p className="text-xl md:text-2xl font-bold text-orange-700">{stats?.lotsInStock || 0}</p>
+              <p className="text-xs md:text-sm text-gray-500">Lots in Stock</p>
             </div>
             <div className="bg-white rounded-xl p-4 text-center shadow-sm">
-              <p className="text-xl md:text-2xl font-bold text-purple-700">{nle(stats?.totalRevenue || 0)}</p>
-              <p className="text-xs md:text-sm text-gray-500">Revenue Generated</p>
+              <p className="text-xl md:text-2xl font-bold text-purple-700">{stats?.warehouses || 0}</p>
+              <p className="text-xs md:text-sm text-gray-500">Warehouses</p>
             </div>
           </div>
         </div>
