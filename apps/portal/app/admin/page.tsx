@@ -61,7 +61,7 @@ export default function AdminDashboard() {
       cards: [
         { label: "Farmers", value: count(f.total), icon: "👨‍🌾", href: "/admin/farmers" },
         { label: "Receipts", value: count(r.total), icon: "📋", href: "/admin/receipts" },
-        { label: "Weight received", value: kg(r.kg), icon: "⚖️", href: "/admin/receipts" },
+        { label: "Quantity received", value: r.quantity || kg(r.kg), icon: "⚖️", href: "/admin/receipts" },
         { label: "Value of receipts", value: nle(r.value), icon: "💰", href: "/admin/receipts" },
         { label: "Warehouses", value: count(warehouses), icon: "🏭", href: "/admin/warehouses" },
       ],
@@ -70,7 +70,7 @@ export default function AdminDashboard() {
       title: "Trading and marketplace",
       cards: [
         { label: "Receipts waiting to be bought", value: count(r.waitingToBuy), icon: "🧾", href: "/admin/trading" },
-        { label: "In stock", value: `${count(inv.items)} lots · ${kg(inv.kg)}`, icon: "📦", href: "/admin/trading" },
+        { label: "In stock", value: `${count(inv.items)} lots · ${inv.quantity || kg(inv.kg)}`, icon: "📦", href: "/admin/trading" },
         { label: "Stock value", value: nle(inv.value), icon: "🏷️", href: "/admin/trading" },
         { label: "Trading profit", value: nle(t.profit), icon: "💹", href: "/admin/trading" },
         { label: "Marketplace orders waiting", value: count(mk.ordersWaiting), icon: "🛍️", href: "/admin/marketplace" },
