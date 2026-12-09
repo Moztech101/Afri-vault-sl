@@ -10,6 +10,28 @@ import { InputFinancing } from '../input-financing/entities/input-financing.enti
 
 const BUY = `COALESCE(purchase_price_per_kg, total_purchase_cost / NULLIF(net_weight_kg, 0))`;
 
+// Name of one unit: "big bag", "small bag", "bag", "batta"
+function unitName(crop: any, unit: string, size: number): string {
+  if (unit === 'batta') return 'batta';
+  if (String(crop || '').toLowerCase().includes('rice')) {
+    if (size >= 50) return 'big bag';
+    if (size <= 25) return 'small bag';
+  }
+  return 'bag';
+}
+
+// Adds up counts per unit name and writes them in words: "12 big bags · 3 battas"
+function sayQuantity(parts: { label: string; count: number }[], looseKg: number): string {
+  const sums = new Map<string, number>();
+  parts.forEach((p) => sums.set(p.label, (sums.get(p.label) || 0) + p.count));
+  const out: string[] = [];
+  sums.forEach((count, label) => {
+    if (count > 0) out.push(`${count.toLocaleString('en-US')} ${label}${count === 1 ? '' : 's'}`);
+  });
+  if (looseKg > 0) out.push(`${Math.round(looseKg).toLocaleString('en-US')} kg (old-style)`);
+  return out.length ? out.join(' · ') : '0';
+}
+
 @Injectable()
 export class DashboardService {
   constructor(
@@ -32,6 +54,16 @@ export class DashboardService {
     }
   }
 
+  private async many(repo: Repository<any>, sql: string): Promise<any[]> {
+    try {
+      const rows = await repo.query(sql);
+      return Array.isArray(rows) ? rows : [];
+    } catch (e) {
+      console.error('Dashboard query failed', e);
+      return [];
+    }
+  }
+
   async getStats() {
     const farmers = await this.one(this.farmerRepo, `SELECT COUNT(*) AS count FROM farmers`);
     const receipts = await this.one(
@@ -43,8 +75,7 @@ export class DashboardService {
       this.feeRepo,
       `SELECT COALESCE(SUM(total_fee),0) AS total,
               COALESCE(SUM(CASE WHEN status='paid' THEN total_fee ELSE 0 END),0) AS collected,
-              COALESCE(SUM(CASE WHEN status<>'paid' THEN total_fee ELSE 0 END),0) AS due,
-              COUNT(*) AS receipts
+              COALESCE(SUM(CASE WHEN status<>'paid' THEN total_fee ELSE 0 END),0) AS due
        FROM storage_fees`,
     );
     const trading = await this.one(
@@ -61,9 +92,7 @@ export class DashboardService {
     );
     const financing = await this.one(
       this.loanRepo,
-      `SELECT COALESCE(SUM(cost_price),0) AS invested, COALESCE(SUM(amount_repaid),0) AS repaid,
-              COALESCE(SUM(total_repayment - cost_price),0) AS markup, COUNT(*) AS loans
-       FROM input_financing`,
+      `SELECT COALESCE(SUM(cost_price),0) AS invested, COALESCE(SUM(amount_repaid),0) AS repaid FROM input_financing`,
     );
     const orders = await this.one(
       this.stockRepo,
@@ -77,15 +106,54 @@ export class DashboardService {
        WHERE NOT EXISTS (SELECT 1 FROM company_stock cs WHERE cs.receipt_id::text = ir.id::text)`,
     );
 
+    // Receipts in bags / battas (old receipts that only have kg are shown as kg)
+    const recUnits = await this.many(
+      this.receiptRepo,
+      `SELECT crop_type, COALESCE(unit_label, 'bag') AS label, SUM(units)::numeric AS units
+       FROM intake_receipts WHERE COALESCE(units, 0) > 0 GROUP BY crop_type, COALESCE(unit_label, 'bag')`,
+    );
+    const recLoose = await this.one(
+      this.receiptRepo,
+      `SELECT COALESCE(SUM(net_weight_kg),0) AS kg FROM intake_receipts WHERE COALESCE(units, 0) = 0`,
+    );
+    // Stock in bags / battas = whole units that fit in each lot
+    const stockUnits = await this.many(
+      this.stockRepo,
+      `SELECT crop_type, sell_unit, unit_size, SUM(FLOOR(net_weight_kg / unit_size))::numeric AS units
+       FROM company_stock WHERE status = 'in_stock' AND COALESCE(unit_size, 0) > 0
+       GROUP BY crop_type, sell_unit, unit_size`,
+    );
+    const stockLoose = await this.one(
+      this.stockRepo,
+      `SELECT COALESCE(SUM(net_weight_kg),0) AS kg FROM company_stock WHERE status = 'in_stock' AND COALESCE(unit_size, 0) = 0`,
+    );
+
     const n = (v: any) => Number(v) || 0;
     return {
       farmers: { total: n(farmers.count) },
-      receipts: { total: n(receipts.count), value: n(receipts.value), kg: n(receipts.kg), waitingToBuy: n(unstocked.count) },
+      receipts: {
+        total: n(receipts.count),
+        value: n(receipts.value),
+        kg: n(receipts.kg),
+        quantity: sayQuantity(
+          recUnits.map((r: any) => ({ label: String(r.label || 'bag'), count: n(r.units) })),
+          n(recLoose.kg),
+        ),
+        waitingToBuy: n(unstocked.count),
+      },
       payments: { total: n(payments.total) },
-      storageFees: { total: n(fees.total), collected: n(fees.collected), due: n(fees.due), outstanding: n(fees.due), receipts: n(fees.receipts) },
-      trading: { profit: n(trading.profit), revenue: n(trading.revenue), cost: n(trading.revenue) - n(trading.profit), soldCount: n(trading.sold_count), sales: n(trading.sold_count) },
-      inventory: { value: n(inventory.value), kg: n(inventory.kg), items: n(inventory.items) },
-      financing: { invested: n(financing.invested), totalDisbursed: n(financing.invested), repaid: n(financing.repaid), markup: n(financing.markup), loans: n(financing.loans) },
+      storageFees: { total: n(fees.total), collected: n(fees.collected), due: n(fees.due) },
+      trading: { profit: n(trading.profit), revenue: n(trading.revenue), soldCount: n(trading.sold_count) },
+      inventory: {
+        value: n(inventory.value),
+        kg: n(inventory.kg),
+        items: n(inventory.items),
+        quantity: sayQuantity(
+          stockUnits.map((r: any) => ({ label: unitName(r.crop_type, String(r.sell_unit || ''), n(r.unit_size)), count: n(r.units) })),
+          n(stockLoose.kg),
+        ),
+      },
+      financing: { invested: n(financing.invested), repaid: n(financing.repaid) },
       marketplace: { ordersWaiting: n(orders.waiting), paid: n(orders.paid) },
       totalRevenue: n(fees.collected) + n(trading.profit) + n(financing.repaid),
     };
