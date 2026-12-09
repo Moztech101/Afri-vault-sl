@@ -47,7 +47,14 @@ export class IntakeReceiptsService {
 
   async findByFarmer(farmerId: string) {
     return this.repo.query(
-      `SELECT * FROM intake_receipts WHERE farmer_id::text = $1 ORDER BY created_at DESC`,
+      `SELECT r.*,
+              CASE
+                WHEN NOT EXISTS (SELECT 1 FROM company_stock cs WHERE cs.receipt_id::text = r.id::text AND cs.status <> 'cancelled') THEN 'in_warehouse'
+                WHEN EXISTS (SELECT 1 FROM company_stock cs WHERE cs.receipt_id::text = r.id::text AND cs.status = 'in_stock' AND cs.listed = true) THEN 'listed'
+                WHEN EXISTS (SELECT 1 FROM company_stock cs WHERE cs.receipt_id::text = r.id::text AND cs.status = 'in_stock') THEN 'bought'
+                ELSE 'sold'
+              END AS stage
+       FROM intake_receipts r WHERE r.farmer_id::text = $1 ORDER BY r.created_at DESC`,
       [farmerId],
     );
   }
