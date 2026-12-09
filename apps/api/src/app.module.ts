@@ -1,4 +1,5 @@
 import { MarketplaceModule } from './marketplace/marketplace.module';
+import { SecurityModule } from './security/security.module';
 import { MarketModule } from './market/market.module';
 import { LeadsModule } from './leads/leads.module';
 import { ReviewModule } from './review/review.module';
@@ -26,6 +27,7 @@ import { BuyerAccount } from './buyer-accounts/entities/buyer-account.entity';
 
 @Module({
   imports: [
+    SecurityModule,
     TypeOrmModule.forRoot({
       type: 'postgres',
       url: process.env.DATABASE_URL,
