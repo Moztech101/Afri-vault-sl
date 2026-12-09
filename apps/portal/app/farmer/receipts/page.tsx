@@ -15,6 +15,13 @@ const fmtDate = (d: any) => (d ? new Date(d).toLocaleDateString() : "-");
 
 const bagText = (r: any) => (r && Number(r.units) > 0 ? `${Number(r.units)} ${r.unit_label || "bag"}${Number(r.units) === 1 ? "" : "s"} × ${Number(r.unit_size)} ${/batta/i.test(String(r.unit_label || "")) ? "L" : "kg"}` : "");
 
+const STAGE: any = {
+  in_warehouse: { text: "Stored in warehouse", cls: "bg-gray-100 text-gray-600" },
+  bought: { text: "Bought by AgriVault", cls: "bg-blue-100 text-blue-700" },
+  listed: { text: "On the marketplace", cls: "bg-green-100 text-green-700" },
+  sold: { text: "Sold", cls: "bg-purple-100 text-purple-700" },
+};
+
 export default function FarmerReceipts() {
   const router = useRouter();
   const [farmer, setFarmer] = useState<any>(null);
@@ -205,6 +212,7 @@ export default function FarmerReceipts() {
                 <div className="border-t p-4 bg-gray-50 space-y-4">
                   <div className="text-sm space-y-1.5">
                     <p className="font-mono text-xs text-gray-500">{r.receipt_number}</p>
+                    {STAGE[r.stage] && <p><span className="text-gray-500">Status:</span> <span className={`text-xs px-2 py-0.5 rounded-full ${STAGE[r.stage].cls}`}>{STAGE[r.stage].text}</span></p>}
                     <p><span className="text-gray-500">{Number(r.units) > 0 ? `Price per ${r.unit_label || "bag"}:` : "Price per kg:"}</span> {Number(r.units) > 0 ? nle(r.price_per_unit) : nle(r.price_per_kg)}</p>
                     <p><span className="text-gray-500">Grade:</span> {r.quality_grade ?? "-"}</p>
                     <p><span className="text-gray-500">Moisture:</span> {r.moisture_level ? `${r.moisture_level}%` : "-"}</p>
