@@ -7,10 +7,19 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://agrivault-api-486y.onrender.com";
 const REFRESH_MS = 60000; // update every 60 seconds
 
+function adminId(): string {
+  try {
+    const a = JSON.parse(localStorage.getItem("agri_admin") || "{}");
+    return String(a.id || a.adminId || "");
+  } catch {
+    return "";
+  }
+}
+
 // Read a reply exactly once. Returns null if anything goes wrong.
 async function getJson(url: string): Promise<any> {
   try {
-    const res = await fetch(url, { cache: "no-store" });
+    const res = await fetch(url, { cache: "no-store", headers: { "x-admin-id": adminId() } });
     if (!res.ok) return null;
     return await res.json();
   } catch {
