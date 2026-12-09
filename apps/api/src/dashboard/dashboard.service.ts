@@ -43,7 +43,8 @@ export class DashboardService {
       this.feeRepo,
       `SELECT COALESCE(SUM(total_fee),0) AS total,
               COALESCE(SUM(CASE WHEN status='paid' THEN total_fee ELSE 0 END),0) AS collected,
-              COALESCE(SUM(CASE WHEN status<>'paid' THEN total_fee ELSE 0 END),0) AS due
+              COALESCE(SUM(CASE WHEN status<>'paid' THEN total_fee ELSE 0 END),0) AS due,
+              COUNT(*) AS receipts
        FROM storage_fees`,
     );
     const trading = await this.one(
@@ -60,7 +61,9 @@ export class DashboardService {
     );
     const financing = await this.one(
       this.loanRepo,
-      `SELECT COALESCE(SUM(cost_price),0) AS invested, COALESCE(SUM(amount_repaid),0) AS repaid FROM input_financing`,
+      `SELECT COALESCE(SUM(cost_price),0) AS invested, COALESCE(SUM(amount_repaid),0) AS repaid,
+              COALESCE(SUM(total_repayment - cost_price),0) AS markup, COUNT(*) AS loans
+       FROM input_financing`,
     );
     const orders = await this.one(
       this.stockRepo,
@@ -79,10 +82,10 @@ export class DashboardService {
       farmers: { total: n(farmers.count) },
       receipts: { total: n(receipts.count), value: n(receipts.value), kg: n(receipts.kg), waitingToBuy: n(unstocked.count) },
       payments: { total: n(payments.total) },
-      storageFees: { total: n(fees.total), collected: n(fees.collected), due: n(fees.due) },
-      trading: { profit: n(trading.profit), revenue: n(trading.revenue), soldCount: n(trading.sold_count) },
+      storageFees: { total: n(fees.total), collected: n(fees.collected), due: n(fees.due), outstanding: n(fees.due), receipts: n(fees.receipts) },
+      trading: { profit: n(trading.profit), revenue: n(trading.revenue), cost: n(trading.revenue) - n(trading.profit), soldCount: n(trading.sold_count), sales: n(trading.sold_count) },
       inventory: { value: n(inventory.value), kg: n(inventory.kg), items: n(inventory.items) },
-      financing: { invested: n(financing.invested), repaid: n(financing.repaid) },
+      financing: { invested: n(financing.invested), totalDisbursed: n(financing.invested), repaid: n(financing.repaid), markup: n(financing.markup), loans: n(financing.loans) },
       marketplace: { ordersWaiting: n(orders.waiting), paid: n(orders.paid) },
       totalRevenue: n(fees.collected) + n(trading.profit) + n(financing.repaid),
     };
