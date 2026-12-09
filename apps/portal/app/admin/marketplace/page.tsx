@@ -188,7 +188,7 @@ function ItemRow({ item, onSaved }: { item: any; onSaved: () => void }) {
             {grades.map((g: any) => (
               <option key={g} value={g}>{g}</option>
             ))}
-            {grade && !grades.indexOf(grade) !== -1 && <option value={grade}>{grade}</option>}
+            {grade && grades.indexOf(grade) === -1 && <option value={grade}>{grade}</option>}
           </select>
         </div>
       </div>
