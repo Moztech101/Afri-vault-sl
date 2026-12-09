@@ -10,7 +10,8 @@ export class PriceHistoryService {
     private readonly repo: Repository<PriceHistory>
   ) {}
 
-  async getPriceTrends(cropType?: string) {
+  async getPriceTrends(cropType?: string, adminId?: string) {
+    const pub = await this.onlyWholesale(adminId);
     // Build the WHERE clause safely: first condition gets WHERE, the rest get AND
     const buildWhere = (priceType: string) => {
       const conditions: string[] = [`price_type = '${priceType}'`];
@@ -23,7 +24,7 @@ export class PriceHistoryService {
     };
 
     const fg = buildWhere('farmgate');
-    const farmgate = await this.repo.query(
+    const farmgate = pub ? [] : await this.repo.query(
       `SELECT crop_type,
               DATE(recorded_at) as date,
               ROUND(AVG(price_per_kg)::numeric, 2) as avg_price,
@@ -53,7 +54,15 @@ export class PriceHistoryService {
     return { farmgate, wholesale };
   }
 
-  async getCurrentPrices() {
+  // Farmgate (what farmers are paid) is private. Only a signed-in admin sees it.
+  private async onlyWholesale(adminId?: string) {
+    if (!adminId) return true;
+    const rows = await this.repo.query(`SELECT id FROM admins WHERE id::text = $1 LIMIT 1`, [String(adminId)]);
+    return rows.length === 0;
+  }
+
+  async getCurrentPrices(adminId?: string) {
+    const pub = await this.onlyWholesale(adminId);
     return this.repo.query(`
       SELECT DISTINCT ON (crop_type)
              crop_type,
@@ -62,16 +71,19 @@ export class PriceHistoryService {
              price_type,
              recorded_at
       FROM price_history
+      ${pub ? "WHERE price_type <> 'farmgate'" : ''}
       ORDER BY crop_type, recorded_at DESC
     `);
   }
 
-  async getPriceChange() {
+  async getPriceChange(adminId?: string) {
+    const pub = await this.onlyWholesale(adminId);
     return this.repo.query(`
       WITH latest_two AS (
         SELECT crop_type, price_per_kg, recorded_at,
                ROW_NUMBER() OVER (PARTITION BY crop_type ORDER BY recorded_at DESC) as rn
         FROM price_history
+        ${pub ? "WHERE price_type <> 'farmgate'" : ''}
       )
       SELECT l1.crop_type,
              l1.price_per_kg as current_price,
