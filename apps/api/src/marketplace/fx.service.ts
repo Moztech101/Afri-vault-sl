@@ -103,7 +103,7 @@ export class FxService {
         SELECT crop_type, variety, price_type, price_per_kg, recorded_at,
                ROW_NUMBER() OVER (PARTITION BY lower(crop_type), price_type ORDER BY recorded_at DESC) AS rn
         FROM price_history
-        WHERE price_per_kg > 0 AND crop_type IS NOT NULL
+        WHERE price_per_kg > 0 AND crop_type IS NOT NULL AND price_type <> 'farmgate'
       )
       SELECT a.crop_type, a.variety, a.price_type, a.price_per_kg, a.recorded_at,
              b.price_per_kg AS previous_price
