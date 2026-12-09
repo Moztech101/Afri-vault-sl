@@ -4,29 +4,66 @@ import { useEffect, useState } from "react";
 import { useRouter, usePathname } from "next/navigation";
 import Link from "next/link";
 
-const navItems = [
-  { href: "/admin/revenue", label: "Revenue", icon: "💰", ownerOnly: true },
-  { href: "/admin", label: "Dashboard", icon: "📊", ownerOnly: false },
-  { href: "/admin/farmers", label: "Farmers", icon: "👨‍🌾", ownerOnly: false },
-  { href: "/admin/agents", label: "Agents", icon: "🧑‍💼", ownerOnly: true },
-  { href: "/admin/receipts", label: "Receipts", icon: "📋", ownerOnly: false },
-  { href: "/admin/receipts/new", label: "New Receipt", icon: "➕", ownerOnly: false },
-  { href: "/admin/payments", label: "Payments", icon: "💵", ownerOnly: false },
-  { href: "/admin/payments/new", label: "Record Payment", icon: "💰", ownerOnly: false },
-  { href: "/admin/storage-fees", label: "Storage Fees", icon: "🏭", ownerOnly: true },
-  { href: "/admin/warehouses", label: "Warehouses", icon: "🏬", ownerOnly: false },
-  { href: "/admin/trading", label: "Trading", icon: "💹", ownerOnly: true },
-  { href: "/admin/financing", label: "Input Financing", icon: "🌱", ownerOnly: true },
-  { href: "/admin/buyers", label: "Buyer Accounts", icon: "🏪", ownerOnly: true },
-  { href: "/admin/buyer-purchases", label: "Purchases", icon: "🛒", ownerOnly: true },
-  { href: "/admin/buyer-leads", label: "Buyer Leads", icon: "📬", ownerOnly: true },
-  { href: "/admin/marketplace", label: "Marketplace", icon: "🛍️", ownerOnly: true },
-  { href: "/admin/price-analytics", label: "Price Analytics", icon: "📈", ownerOnly: true },
-  { href: "/admin/prices", label: "Price Board", icon: "💎", ownerOnly: false },
-  { href: "/admin/reports", label: "Reports", icon: "📑", ownerOnly: true },
-  { href: "/admin/sms", label: "SMS Logs", icon: "📱", ownerOnly: true },
-  { href: "/admin/settings", label: "Settings", icon: "⚙️", ownerOnly: false },
+const API_URL = process.env.NEXT_PUBLIC_API_URL || "https://agrivault-api-486y.onrender.com";
+
+// Every request an admin page sends to our API carries the signed sign-in token automatically.
+// This is installed once, when the admin area loads, so every admin page is covered without editing each one.
+function installAdminFetch() {
+  if (typeof window === "undefined") return;
+  const w: any = window;
+  if (w.__agriAdminFetch) return;
+  w.__agriAdminFetch = true;
+  const original = window.fetch.bind(window);
+  window.fetch = (input: any, init?: any) => {
+    try {
+      const url = typeof input === "string" ? input : input && input.url ? input.url : "";
+      if (url && url.indexOf(API_URL) === 0) {
+        const a = JSON.parse(localStorage.getItem("agri_admin") || "{}");
+        if (a && a.token) {
+          const headers = new Headers((init && init.headers) || (typeof input !== "string" && input.headers) || undefined);
+          headers.set("x-admin-id", a.token);
+          init = { ...(init || {}), headers };
+        }
+      }
+    } catch {}
+    return original(input, init);
+  };
+}
+installAdminFetch();
+
+// perm: which permission opens this page. "owner" = owner only. null = everyone signed in.
+const navItems: any[] = [
+  { href: "/admin/revenue", label: "Revenue", icon: "💰", perm: "revenue" },
+  { href: "/admin", label: "Dashboard", icon: "📊", perm: "dashboard" },
+  { href: "/admin/farmers", label: "Farmers", icon: "👨‍🌾", perm: "farmers" },
+  { href: "/admin/agents", label: "Agents", icon: "🧑‍💼", perm: "agents" },
+  { href: "/admin/receipts", label: "Receipts", icon: "📋", perm: "receipts" },
+  { href: "/admin/receipts/new", label: "New Receipt", icon: "➕", perm: "receipts" },
+  { href: "/admin/payments", label: "Payments", icon: "💵", perm: "payments" },
+  { href: "/admin/payments/new", label: "Record Payment", icon: "💰", perm: "payments" },
+  { href: "/admin/storage-fees", label: "Storage Fees", icon: "🏭", perm: "storage_fees" },
+  { href: "/admin/warehouses", label: "Warehouses", icon: "🏬", perm: "warehouses" },
+  { href: "/admin/trading", label: "Trading", icon: "💹", perm: "trading" },
+  { href: "/admin/financing", label: "Input Financing", icon: "🌱", perm: "financing" },
+  { href: "/admin/buyers", label: "Buyer Accounts", icon: "🏪", perm: "buyers" },
+  { href: "/admin/buyer-purchases", label: "Purchases", icon: "🛒", perm: "buyers" },
+  { href: "/admin/buyer-leads", label: "Buyer Leads", icon: "📬", perm: "leads" },
+  { href: "/admin/marketplace", label: "Marketplace", icon: "🛍️", perm: "marketplace" },
+  { href: "/admin/price-analytics", label: "Price Analytics", icon: "📈", perm: "analytics" },
+  { href: "/admin/prices", label: "Price Board", icon: "💎", perm: "prices" },
+  { href: "/admin/reports", label: "Reports", icon: "📑", perm: "reports" },
+  { href: "/admin/sms", label: "SMS Logs", icon: "📱", perm: "sms" },
+  { href: "/admin/staff", label: "Staff & Access", icon: "🛡️", perm: "owner" },
+  { href: "/admin/settings", label: "Settings", icon: "⚙️", perm: null },
 ];
+
+const canSee = (admin: any, perm: any) => {
+  if (!admin) return false;
+  if (perm === null || perm === undefined) return true;
+  if (admin.role === "owner") return true;
+  if (perm === "owner") return false;
+  return Array.isArray(admin.permissions) && admin.permissions.indexOf(perm) !== -1;
+};
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const router = useRouter();
@@ -43,40 +80,52 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
       return;
     }
 
-    const timeout = setTimeout(() => setLoading(false), 2000);
-
-    const stored = localStorage.getItem("agri_admin");
-    if (!stored) {
+    const toLogin = () => {
+      try { localStorage.removeItem("agri_admin"); } catch {}
       setLoading(false);
-      clearTimeout(timeout);
       router.push("/admin/login");
+    };
+
+    let a: any = null;
+    try {
+      a = JSON.parse(localStorage.getItem("agri_admin") || "null");
+    } catch {}
+    // An old saved sign-in has no token: ask for a fresh sign-in
+    if (!a || !a.username || !a.role || !a.token) {
+      toLogin();
       return;
     }
+    setAdmin(a);
+    setLoading(false);
 
-    try {
-      const a = JSON.parse(stored);
-      if (!a.username || !a.role) {
-        localStorage.removeItem("agri_admin");
-        setLoading(false);
-        clearTimeout(timeout);
-        router.push("/admin/login");
-        return;
-      }
-      setAdmin(a);
-      setLoading(false);
-      clearTimeout(timeout);
-    } catch (e) {
-      localStorage.removeItem("agri_admin");
-      setLoading(false);
-      clearTimeout(timeout);
-      router.push("/admin/login");
-    }
-
-    return () => clearTimeout(timeout);
+    // Check the session is still good and pick up any change the owner made to this person's access
+    let alive = true;
+    fetch(`${API_URL}/auth/verify`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ token: a.token }),
+    })
+      .then((r) => {
+        if (r.status === 401) {
+          if (alive) toLogin();
+          return null;
+        }
+        return r.ok ? r.json() : null;
+      })
+      .then((fresh) => {
+        if (!alive || !fresh) return;
+        const merged = { ...a, role: fresh.role, permissions: fresh.permissions, fullName: fresh.fullName, username: fresh.username };
+        try { localStorage.setItem("agri_admin", JSON.stringify(merged)); } catch {}
+        setAdmin(merged);
+      })
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
   }, [router, isLoginPage]);
 
   const handleLogout = () => {
-    localStorage.removeItem("agri_admin");
+    try { localStorage.removeItem("agri_admin"); } catch {}
     router.push("/admin/login");
   };
 
@@ -97,7 +146,14 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
   if (!admin) return null;
 
   const isOwner = admin.role === "owner";
-  const visibleNav = navItems.filter((item) => !item.ownerOnly || isOwner);
+  const visibleNav = navItems.filter((item) => canSee(admin, item.perm));
+
+  // Which menu entry does this page belong to? If the person may not open it, say so (the server also refuses).
+  const current = navItems
+    .filter((item) => pathname === item.href || (item.href !== "/admin" && pathname.startsWith(item.href + "/")))
+    .reduce((best: any, item: any) => (!best || item.href.length > best.href.length ? item : best), null);
+  const blocked = !!current && !canSee(admin, current.perm);
+  const firstAllowed = visibleNav.length ? visibleNav[0].href : "/admin/settings";
 
   // Only the most specific menu item is highlighted
   const matches = visibleNav.filter(
@@ -182,7 +238,16 @@ export default function AdminLayout({ children }: { children: React.ReactNode })
           </div>
         </div>
         <div className="p-4 md:p-6 max-w-7xl mx-auto">
-          {children}
+          {blocked ? (
+            <div className="bg-white rounded-xl shadow p-8 text-center max-w-md mx-auto mt-10">
+              <p className="text-4xl mb-2">🔒</p>
+              <h2 className="text-lg font-bold text-gray-800">You do not have access to this page</h2>
+              <p className="text-sm text-gray-500 mt-1">Ask the owner to give you access to {current ? current.label : "it"}.</p>
+              <Link href={firstAllowed} className="inline-block mt-4 bg-green-600 text-white px-5 py-2 rounded-lg text-sm font-semibold">Go to my page</Link>
+            </div>
+          ) : (
+            children
+          )}
         </div>
       </main>
     </div>
