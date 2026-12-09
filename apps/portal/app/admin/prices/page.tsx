@@ -34,7 +34,7 @@ function adminId(): string {
 
 async function getJson(url: string): Promise<any> {
   try {
-    const res = await fetch(url, { cache: "no-store" });
+    const res = await fetch(url, { cache: "no-store", headers: { "x-admin-id": adminId() } });
     if (!res.ok) return null;
     return await res.json();
   } catch {
