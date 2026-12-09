@@ -26,6 +26,16 @@ const emptyForm = {
 };
 const nothing: any = null;
 
+// The signed-in field agent's id travels with every request so the server knows who is asking
+function agentHeader(): any {
+  try {
+    const a = JSON.parse(localStorage.getItem("agri_agent") || "null");
+    return a && a.id ? { "x-agent-id": String(a.id) } : {};
+  } catch {
+    return {};
+  }
+}
+
 export default function RegisterFarmer() {
   const router = useRouter();
   const photoRef = useRef(null as any);
@@ -94,7 +104,7 @@ export default function RegisterFarmer() {
       try {
         const res = await fetch(`${API_URL}/farmers`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", ...agentHeader() },
           body: JSON.stringify(farmerData),
         });
         const data = await res.json().catch(() => null);
