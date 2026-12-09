@@ -89,7 +89,7 @@ export default function RevenuePage() {
         <div className="bg-white rounded-xl shadow p-4">
           <p className="text-xs text-gray-500 font-medium">Inventory Value</p>
           <p className="text-xl font-bold text-green-700">{nle(Number(revenueData?.inventory?.value || 0))}</p>
-          <p className="text-xs text-gray-400">{revenueData?.inventory?.kg || 0} kg stored</p>
+          <p className="text-xs text-gray-400">{revenueData?.inventory?.quantity || "0"} in stock</p>
         </div>
       </div>
 
