@@ -29,6 +29,24 @@ export class AppController {
     return { farmers, receipts, lotsInStock: lots, warehouses };
   }
 
+  // Admin dashboard figures (the guard only lets staff with Dashboard or Revenue access in)
+  @Get('dashboard/stats')
+  async getStats() {
+    const farmers = await this.farmerRepo.count();
+    const receipts = await this.receiptRepo.count();
+    const payments = await this.paymentRepo.find();
+    const stock = await this.stockRepo.find({ where: { status: 'in_stock' } });
+    const totalRevenue = payments.reduce((sum, p) => sum + Number(p.amount || 0), 0);
+    const inventoryValue = stock.reduce((sum, s) => sum + Number(s.netWeightKg || 0) * Number(s.purchasePricePerKg || 0), 0);
+    return {
+      farmers: { total: farmers },
+      receipts: { total: receipts },
+      payments: { total: payments.length, totalAmount: totalRevenue },
+      inventory: { total: stock.length, value: inventoryValue },
+      totalRevenue: totalRevenue,
+    };
+  }
+
   @Get('health')
   health() {
     return { status: 'ok', timestamp: new Date().toISOString() };
