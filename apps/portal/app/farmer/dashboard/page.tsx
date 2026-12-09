@@ -21,6 +21,20 @@ async function fetchList(url: string): Promise<any[]> {
 const money = (v: any) => nle(v);
 const dateText = (v: any) => (v ? new Date(v).toLocaleDateString() : "-");
 
+// Where is this produce now? (set by the API from the receipt and company stock)
+const STAGE: any = {
+  in_warehouse: { text: "Stored in warehouse", cls: "bg-gray-100 text-gray-600" },
+  bought: { text: "Bought by AgriVault", cls: "bg-blue-100 text-blue-700" },
+  listed: { text: "On the marketplace", cls: "bg-green-100 text-green-700" },
+  sold: { text: "Sold", cls: "bg-purple-100 text-purple-700" },
+};
+const baseOf = (r: any) => (/batta/i.test(String((r && r.unit_label) || "")) ? "L" : "kg");
+const bagLine = (r: any) =>
+  r && Number(r.units) > 0
+    ? `${Number(r.units)} ${r.unit_label || "bag"}${Number(r.units) === 1 ? "" : "s"} × ${Number(r.unit_size)} ${baseOf(r)}`
+    : `${Number(r.net_weight_kg || 0).toFixed(1)} kg (old-style receipt)`;
+
+
 export default function FarmerDashboard() {
   const router = useRouter();
   const [farmer, setFarmer] = useState<any>(null);
@@ -115,6 +129,14 @@ export default function FarmerDashboard() {
           <span className="block text-xs font-normal text-green-100 mt-0.5">Show a QR code as proof of your produce</span>
         </Link>
 
+        <Link
+          href="/market-prices"
+          className="block bg-white border border-green-600 text-green-700 rounded-xl shadow p-4 text-center font-bold hover:bg-green-50 transition"
+        >
+          📈 Market prices
+          <span className="block text-xs font-normal text-gray-500 mt-0.5">See how crop prices move, per bag or batta</span>
+        </Link>
+
         <div className="grid grid-cols-2 gap-3">
           <div className="bg-blue-50 rounded-xl p-3 text-center">
             <p className="text-xs text-blue-600 font-medium">Total Value</p>
@@ -159,10 +181,13 @@ export default function FarmerDashboard() {
                       </p>
                       <p className="text-xs text-gray-500">Receipt: {r.receipt_number || "-"}</p>
                       <p className="text-xs text-gray-500">{dateText(r.created_at)}</p>
+                      {STAGE[r.stage] && (
+                        <span className={`inline-block mt-1 text-[11px] px-2 py-0.5 rounded-full ${STAGE[r.stage].cls}`}>{STAGE[r.stage].text}</span>
+                      )}
                     </div>
                     <div className="text-right">
                       <p className="font-bold text-green-600 text-sm">{money(r.total_value)}</p>
-                      <p className="text-xs text-gray-500">{Number(r.net_weight_kg || 0).toFixed(1)} kg</p>
+                      <p className="text-xs text-gray-500">{bagLine(r)}</p>
                       <p className="text-[11px] text-green-700 mt-1">View QR ›</p>
                     </div>
                   </div>
@@ -215,8 +240,8 @@ export default function FarmerDashboard() {
                   <div>
                     <p className="font-semibold text-gray-800 text-sm">{money(fee.total_fee)}</p>
                     <p className="text-xs text-gray-500">
-                      {Number(fee.net_weight_kg || 0).toFixed(1)} kg × NLe {Number(fee.fee_per_kg_per_month || 0) >= 10 ? 0.1 : Number(fee.fee_per_kg_per_month || 0)}/kg ×{" "}
-                      {fee.months_stored ?? 0} mo
+                      Storing {Number(fee.net_weight_kg || 0).toFixed(1)} kg · NLe {Number(fee.fee_per_kg_per_month || 0) >= 10 ? 0.1 : Number(fee.fee_per_kg_per_month || 0)} per kg per month ·{" "}
+                      {fee.months_stored ?? 0} month{Number(fee.months_stored) === 1 ? "" : "s"}
                     </p>
                   </div>
                   <span
