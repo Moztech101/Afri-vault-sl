@@ -12,7 +12,8 @@ export class MarketService {
   }
 
   // Latest price for each crop + variety + type, with the previous price for comparison
-  async board() {
+  async board(adminId?: string) {
+    await this.requireAdmin(adminId);
     return this.ds.query(`
       WITH ranked AS (
         SELECT id, crop_type, variety, price_type, price_per_kg, source, recorded_at,
@@ -27,7 +28,8 @@ export class MarketService {
   }
 
   // The 50 most recent entries (so staff can spot and remove mistakes)
-  async recent() {
+  async recent(adminId?: string) {
+    await this.requireAdmin(adminId);
     return this.ds.query(`
       SELECT id, crop_type, variety, price_type, price_per_kg, source, recorded_at
       FROM price_history ORDER BY recorded_at DESC LIMIT 50
