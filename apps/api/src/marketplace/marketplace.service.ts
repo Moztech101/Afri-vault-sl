@@ -44,6 +44,7 @@ const LISTING_SELECT = `
          w.warehouse_name, w.location AS warehouse_location,
          (cs.product_image IS NOT NULL OR
            CASE WHEN jsonb_typeof(r.crop_images) = 'array' THEN jsonb_array_length(r.crop_images) ELSE 0 END > 0) AS has_photo,
+         left(md5(cs.product_image), 8) AS photo_v,
          ${MARKET_PRICE} AS market_price
   FROM company_stock cs
   LEFT JOIN warehouses w ON cs.warehouse_id::text = w.id::text
@@ -527,7 +528,7 @@ export class MarketplaceService {
       SELECT cs.id, cs.crop_type, cs.variety, cs.net_weight_kg, cs.purchase_price_per_kg, cs.total_purchase_cost,
              cs.status, cs.listed, cs.sell_unit, cs.unit_size, cs.list_price_per_unit, cs.min_order_units,
              cs.grade, cs.description, cs.created_at, r.moisture_level,
-             (cs.product_image IS NOT NULL) AS has_own_photo,
+             (cs.product_image IS NOT NULL) AS has_own_photo, left(md5(cs.product_image), 8) AS photo_v,
              w.warehouse_name, ${MARKET_PRICE} AS market_price
       FROM company_stock cs
       LEFT JOIN warehouses w ON cs.warehouse_id::text = w.id::text
