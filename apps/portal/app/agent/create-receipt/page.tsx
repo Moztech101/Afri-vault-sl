@@ -17,13 +17,23 @@ const newRef = () =>
     ? crypto.randomUUID()
     : "ref_" + Date.now() + "_" + Math.random().toString(36).slice(2, 10);
 
+// The signed-in field agent's id travels with every request so the server knows who is asking
+function agentHeader(): any {
+  try {
+    const a = JSON.parse(localStorage.getItem("agri_agent") || "null");
+    return a && a.id ? { "x-agent-id": String(a.id) } : {};
+  } catch {
+    return {};
+  }
+}
+
 async function postWithTimeout(url: string, body: any, ms: number) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), ms);
   try {
     return await fetch(url, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: { "Content-Type": "application/json", ...agentHeader() },
       body: JSON.stringify(body),
       signal: ctrl.signal,
     });
@@ -77,7 +87,7 @@ export default function CreateReceipt() {
       (digits.length >= 3 && String(f.phone || "").replace(/\D/g, "").includes(digits)) ||
       (q.length >= 2 && String(f.full_name || f.fullName || "").toLowerCase().includes(q));
     try {
-      const res = await fetch(`${API_URL}/farmers`);
+      const res = await fetch(`${API_URL}/farmers`, { headers: agentHeader() });
       const all = await res.json();
       setFarmers(Array.isArray(all) ? all.filter(matches) : []);
     } catch {
