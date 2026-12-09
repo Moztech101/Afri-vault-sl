@@ -61,7 +61,7 @@ function Photo({ lot, className }: { lot: any; className: string }) {
   return (
     // eslint-disable-next-line @next/next/no-img-element
     <img
-      src={`${API_URL}/marketplace/photo/${lot.id}`}
+      src={`${API_URL}/marketplace/photo/${lot.id}?v=${lot.photo_v || ""}`}
       alt={lot.crop_type || "Crop"}
       loading="lazy"
       onError={() => setBroken(true)}
