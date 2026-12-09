@@ -25,27 +25,19 @@ export default function AdminLoginPage() {
         body: JSON.stringify({ username, password }),
       });
 
-      const data = await res.json();
+      const data = await res.json().catch(() => ({}));
 
-      if (data.success) {
-        localStorage.setItem("agri_admin", JSON.stringify(data.admin));
+      if (res.ok && data.success && data.token) {
+        // The token is the proof of sign-in (it expires after 12 hours)
+        localStorage.setItem("agri_admin", JSON.stringify({ ...data.admin, token: data.token }));
         router.push("/admin");
+      } else if (res.status === 429) {
+        setError(data.message || "Too many attempts. Please wait a few minutes.");
       } else {
         setError(data.message || "Invalid username or password");
       }
     } catch (err) {
-      // Fallback: hardcoded login if API is down
-      if (username === "admin" && password === "agrivault2026") {
-        localStorage.setItem("agri_admin", JSON.stringify({
-          id: "owner-001",
-          username: "admin",
-          fullName: "AgriVault Owner",
-          role: "owner"
-        }));
-        router.push("/admin");
-      } else {
-        setError("Unable to connect to server. Please try again.");
-      }
+      setError("Unable to connect to server. Please try again.");
     } finally {
       setLoading(false);
     }
