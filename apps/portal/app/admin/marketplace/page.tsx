@@ -118,7 +118,7 @@ function ItemRow({ item, onSaved }: { item: any; onSaved: () => void }) {
       setMsg({ ok: false, text: err.message });
     }
   };
-  const shownPhoto = newPhoto || (!dropPhoto && item.has_own_photo && item.listed ? `${API_URL}/marketplace/photo/${item.id}` : "");
+  const shownPhoto = newPhoto || (!dropPhoto && item.has_own_photo && item.listed ? `${API_URL}/marketplace/photo/${item.id}?v=${item.photo_v || ""}` : "");
 
   return (
     <div className="bg-white rounded-xl shadow p-4">
