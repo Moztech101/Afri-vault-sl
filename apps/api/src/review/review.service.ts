@@ -107,7 +107,13 @@ export class ReviewService {
               r.quality_grade, r.moisture_level, r.notes, r.created_at, r.verify_code,
               r.units, r.unit_label, r.unit_size, r.price_per_unit,
               CASE WHEN jsonb_typeof(r.crop_images) = 'array' THEN jsonb_array_length(r.crop_images) ELSE 0 END AS photo_count,
-              w.warehouse_name
+              w.warehouse_name,
+              CASE
+                WHEN NOT EXISTS (SELECT 1 FROM company_stock cs WHERE cs.receipt_id::text = r.id::text AND cs.status <> 'cancelled') THEN 'in_warehouse'
+                WHEN EXISTS (SELECT 1 FROM company_stock cs WHERE cs.receipt_id::text = r.id::text AND cs.status = 'in_stock' AND cs.listed = true) THEN 'listed'
+                WHEN EXISTS (SELECT 1 FROM company_stock cs WHERE cs.receipt_id::text = r.id::text AND cs.status = 'in_stock') THEN 'bought'
+                ELSE 'sold'
+              END AS stage
        FROM intake_receipts r
        LEFT JOIN warehouses w ON w.id::text = r.warehouse_id::text
        WHERE r.farmer_id::text = $1
